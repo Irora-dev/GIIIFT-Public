@@ -127,15 +127,15 @@
 
     .open-cta {
       align-self: center; margin-top: 3px;
-      font-family: var(--font-main); font-size: 12.8px; font-weight: 700; letter-spacing: -0.01em;
-      background: var(--accent-ui); color: #06241a; border: none; padding: 12.8px 29px; border-radius: 74px; cursor: pointer;
-      display: inline-flex; align-items: center; gap: 7.5px; box-shadow: 0 10.5px 26px -7.5px var(--accent-ui);
-      transition: transform .2s, box-shadow .25s, opacity .2s; opacity: 1; animation: cta-in .8s 1.6s backwards;
+      font-family: var(--font-main); font-size: 15px; font-weight: 600; letter-spacing: -0.01em;
+      background: #f4f5f3; color: #0b0d0c; border: 1px solid transparent; padding: 14px 30px; border-radius: 999px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 12px 30px -14px rgba(0,0,0,0.85);
+      transition: transform .2s, box-shadow .25s, opacity .2s, background .2s; opacity: 1; animation: cta-in .8s 1.6s backwards;
     }
     @keyframes cta-in { from { opacity: 0; transform: translateY(7.5px); } to { opacity: 1; transform: none; } }
-    .open-cta:hover { transform: translateY(-2px); box-shadow: 0 13.5px 30px -7.5px var(--accent-ui); }
+    .open-cta:hover { transform: translateY(-2px); background: #fff; box-shadow: 0 16px 36px -14px rgba(0,0,0,0.95); }
     .open-cta:disabled { opacity: 0.5; cursor: default; }
-    .open-cta.claimed { background: var(--panel-2); color: var(--accent-ui); border: 1px solid rgba(0,255,157,0.4); box-shadow: none; }
+    .open-cta.claimed { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); box-shadow: none; }
 
     /* ---------- the stage where the box lands (centre, in a black portal on the aurora) ---------- */
     /* --rev-box is THE box size for the reveal: both render paths (legacy .box and the
@@ -1426,43 +1426,40 @@
         ".cer-card .cc-vis{--av-h:clamp(74px,15vw,116px);filter:drop-shadow(0 16px 26px rgba(0,0,0,.5))}" +
         ".cer-card .cc-amt{font-family:var(--font-mono,monospace);font-weight:700;font-size:13px;color:var(--ink,#f3f4f2)}" +
         ".cer-card .cc-name{font-size:10px;color:rgba(243,244,242,.55)}" +
-        ".cer-recap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(424px,92%);max-height:96%;overflow-y:auto;background:linear-gradient(180deg,rgba(21,25,30,.97),rgba(11,14,17,.98));border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:24px 22px;text-align:center;box-shadow:0 32px 84px rgba(0,0,0,.72);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);animation:cer-card-in .55s cubic-bezier(.2,.85,.3,1.05) both}" +
-        ".cer-recap .cr-box{width:76px;height:76px;margin:0 auto 8px;border-radius:14px;display:grid;place-items:center;font-size:34px;background:linear-gradient(135deg,var(--pk1,#7c3aed),var(--pk2,#ec4899));box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.18)}" +
-        ".cer-recap .cr-from{font-family:var(--font-mono,monospace);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(243,244,242,.5)}" +
-        ".cer-recap .cr-from b{color:var(--ink,#f3f4f2)}" +
-        ".cer-recap .cr-title{font-family:var(--font-serif,serif);font-style:italic;font-size:20px;color:var(--ink,#f3f4f2);margin-top:5px}" +
-        ".cer-recap .cr-sub{font-size:11px;color:rgba(243,244,242,.5);margin-top:6px;line-height:1.5}" +
-        ".cer-acts{display:flex;flex-direction:column;gap:9px;margin-top:18px}" +
-        ".cer-act{display:flex;align-items:center;gap:11px;text-align:left;text-decoration:none;border:1px solid rgba(255,255,255,.12);border-radius:13px;padding:12px 14px;background:rgba(255,255,255,.03);transition:border-color .2s,transform .15s;cursor:pointer;font-family:inherit}" +
-        ".cer-act:hover{border-color:rgba(255,255,255,.28);transform:translateY(-1px)}" +
-        ".cer-act.primary{background:var(--accent-ui,#00FF9D);border-color:transparent}" +
-        ".cer-act .ca-e{font-size:18px;flex:none;width:24px;text-align:center}" +
-        ".cer-act .ca-t{font-weight:700;font-size:13px;color:var(--ink,#f3f4f2);display:block}" +
-        ".cer-act .ca-s{font-size:10.5px;color:rgba(243,244,242,.5);display:block;margin-top:1px}" +
-        ".cer-act.primary .ca-t,.cer-act.primary .ca-s,.cer-act.primary .ca-b{color:#04130c}" +
-        ".cer-act .ca-b{margin-left:auto;color:rgba(243,244,242,.4);font-size:15px}" +
+        ".cer-recap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(404px,92%);max-height:94%;overflow-y:auto;background:#14171c;border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:30px 26px;text-align:center;box-shadow:0 40px 90px -20px rgba(0,0,0,.7);animation:cer-card-in .55s cubic-bezier(.2,.85,.3,1.05) both}" +
+        ".cer-recap::before{content:'';position:absolute;left:26px;right:26px;top:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.18),transparent)}" +
+        ".cer-recap .cr-box{width:64px;height:64px;margin:2px auto 15px;border-radius:18px;display:grid;place-items:center;font-size:30px;background:linear-gradient(135deg,var(--pk1,#7c3aed),var(--pk2,#ec4899));box-shadow:0 16px 34px -12px rgba(0,0,0,.6)}" +
+        ".cer-recap .cr-from{font-family:var(--font-mono,monospace);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:rgba(243,244,242,.42)}" +
+        ".cer-recap .cr-from b{color:var(--ink,#f3f4f2);font-weight:600}" +
+        ".cer-recap .cr-title{font-family:var(--font-serif,serif);font-style:italic;font-weight:500;font-size:27px;line-height:1.15;color:#fff;margin-top:8px}" +
+        ".cer-recap .cr-sub{font-size:14px;color:rgba(243,244,242,.6);margin-top:9px;line-height:1.5}" +
+        /* trust: one calm line (was three pill-chips) */
+        ".cr-trust{margin-top:15px;font-size:11.5px;line-height:1.6;color:rgba(243,244,242,.48)}" +
+        ".cr-trust b{color:rgba(243,244,242,.82);font-weight:600}" +
+        /* honest ripple line — only when a REAL lineage count exists (dark otherwise) */
+        ".cr-ripple{margin-top:13px;font-size:12px;line-height:1.45;color:rgba(243,244,242,.72);display:flex;align-items:center;justify-content:center;gap:8px}" +
+        ".cr-ripple .rip-w{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent-ui,#00FF9D);box-shadow:0 0 0 4px color-mix(in srgb,var(--accent-ui,#00FF9D) 16%,transparent)}" +
+        ".cer-acts{display:flex;flex-direction:column;gap:10px;margin-top:22px}" +
+        /* refined-dark actions: ONE solid white primary, the rest quiet ghosts (no neon, no glow) */
+        ".cer-act{display:flex;align-items:center;gap:13px;text-align:left;text-decoration:none;border-radius:15px;padding:15px 17px;cursor:pointer;font-family:inherit;transition:transform .15s,border-color .2s,background .2s}" +
+        ".cer-act.primary{background:#f4f5f3;border:1px solid transparent;color:#0b0d0c;box-shadow:0 12px 28px -16px rgba(0,0,0,.85)}" +
+        ".cer-act.primary:hover{transform:translateY(-2px);background:#fff}" +
+        ".cer-act.ghost{background:transparent;border:1px solid rgba(255,255,255,.13);color:var(--ink,#f3f4f2)}" +
+        ".cer-act.ghost:hover{border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.035);transform:translateY(-1px)}" +
+        ".cer-act .ca-e{font-size:19px;flex:none;width:26px;text-align:center}" +
         ".cer-act .ca-m{min-width:0;flex:1}" +
-        /* trust beat: three calm affirmations for the (often newcomer) recipient */
-        ".cr-trust{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:13px}" +
-        ".cr-trust span{font-size:9.5px;font-weight:600;color:rgba(243,244,242,.66);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:4px 9px 4px 7px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}" +
-        ".cr-trust span::before{content:'\\2713';color:var(--accent-ui,#00FF9D);font-weight:800}" +
-        /* honest ripple line (lineage social proof) — only rendered when a REAL count exists */
-        ".cr-ripple{margin-top:12px;font-size:10.5px;line-height:1.45;color:rgba(243,244,242,.7);display:flex;align-items:center;justify-content:center;gap:8px}" +
-        ".cr-ripple .rip-w{flex:none;width:13px;height:13px;border-radius:50%;border:1.5px solid var(--accent-ui,#00FF9D);animation:rip-pulse 2.4s ease-out infinite}" +
-        "@keyframes rip-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent-ui,#00FF9D) 34%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}" +
-        /* loop section: a labelled divider so 'what's mine' and 'pass it on' read as two zones */
-        ".cer-glabel{display:flex;align-items:center;gap:9px;margin:16px 2px 2px;font-family:var(--font-mono,monospace);font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:rgba(243,244,242,.42)}" +
-        ".cer-glabel::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.16),transparent)}" +
-        ".cer-act.ghost{background:rgba(255,255,255,.025)}" +
-        /* the onward hero — the biggest viral lever, given a glowing accent treatment */
-        ".cer-act.loop-hero{background:linear-gradient(135deg,color-mix(in srgb,var(--accent-ui,#00FF9D) 17%,transparent),color-mix(in srgb,var(--accent-ui,#00FF9D) 5%,transparent));border-color:color-mix(in srgb,var(--accent-ui,#00FF9D) 48%,transparent);box-shadow:0 10px 26px -12px color-mix(in srgb,var(--accent-ui,#00FF9D) 70%,transparent);position:relative;overflow:hidden}" +
-        ".cer-act.loop-hero .ca-t{color:#fff;font-size:13.5px}" +
-        ".cer-act.loop-hero .ca-e{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--accent-ui,#00FF9D) 75%,transparent))}" +
-        ".cer-act.loop-hero .ca-b{color:var(--accent-ui,#00FF9D)}" +
-        ".ca-free{display:inline-block;margin-top:6px;font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-ui,#00FF9D);background:color-mix(in srgb,var(--accent-ui,#00FF9D) 15%,transparent);border-radius:999px;padding:2px 8px}" +
-        ".cer-act.loop-hero::after{content:'';position:absolute;top:0;left:-60%;width:38%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.14),transparent);transform:skewX(-18deg);animation:hero-sheen 5s ease-in-out infinite}" +
-        "@keyframes hero-sheen{0%,74%{left:-60%}90%,100%{left:135%}}" +
-        "@media (prefers-reduced-motion:reduce){.cr-ripple .rip-w{animation:none}.cer-act.loop-hero::after{display:none}}" +
+        ".cer-act .ca-t{font-weight:600;font-size:15px;display:block;letter-spacing:-.01em}" +
+        ".cer-act .ca-s{font-size:12px;opacity:.58;display:block;margin-top:2px}" +
+        ".cer-act .ca-b{margin-left:auto;font-size:16px;opacity:.4}" +
+        /* onward lead: a ghost with an accent hairline (no fill/glow) + a small 'free' note */
+        ".cer-act.loop-hero{border-color:color-mix(in srgb,var(--accent-ui,#00FF9D) 40%,rgba(255,255,255,.13))}" +
+        ".ca-free{display:inline-block;margin-top:6px;font-size:10px;font-weight:600;letter-spacing:.02em;color:var(--accent-ui,#00FF9D)}" +
+        ".cer-glabel{display:flex;align-items:center;gap:10px;margin:21px 2px 5px;font-family:var(--font-mono,monospace);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase;color:rgba(243,244,242,.4)}" +
+        ".cer-glabel::after{content:'';flex:1;height:1px;background:rgba(255,255,255,.1)}" +
+        /* vault demoted to a quiet text link (one fewer button) */
+        ".cer-vault-link{display:inline-block;margin-top:17px;font-size:12.5px;color:rgba(243,244,242,.5);text-decoration:none;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}" +
+        ".cer-vault-link:hover{color:var(--ink,#f3f4f2);border-color:rgba(255,255,255,.3)}" +
+        "@media (prefers-reduced-motion:reduce){.cer-recap{animation:none}}" +
         ".cer-fade-out{animation:cer-fadeout .4s ease forwards!important}" +
         "@keyframes cer-fade{from{opacity:0}to{opacity:1}}" +
         "@keyframes cer-card-in{from{opacity:0;transform:translate(-50%,-46%) scale(.92)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}" +
@@ -1760,11 +1757,7 @@
         '<div class="cr-from">from <b>' + esc(senderName) + '</b></div>' +
         '<div class="cr-title">' + esc(brand || vtxt("recapTitle", null, "Your gift is unwrapped")) + '</div>' +
         '<div class="cr-sub">' + esc(vtxt("recapSub", null, "It's yours to keep — then pass the feeling on.")) + '</div>' +
-        '<div class="cr-trust">' +
-          '<span>' + esc(vtxt("trustOwn", null, "Yours to keep")) + '</span>' +
-          '<span>' + esc(vtxt("trustNoApp", null, "No app, no seed phrase")) + '</span>' +
-          '<span>' + esc(vtxt("trustFree", null, "Free to send")) + '</span>' +
-        '</div>' +
+        '<div class="cr-trust">' + vtxt("trustLine", null, "Yours to keep · no app or seed phrase · <b>always free to send</b>") + '</div>' +
         (rippleN ? '<div class="cr-ripple"><span class="rip-w"></span><span>' + esc(vtxt("rippleLine", { from: senderName, n: rippleN }, senderName + "'s kindness has reached " + rippleN + " people")) + '</span></div>' : '') +
         '<div class="cer-acts"></div>';
       cerLayer.appendChild(recap);
@@ -1818,9 +1811,13 @@
         addAct({ emoji: "💌", title: vtxt("sendBackCta", { from: senderName }, "Send one back to " + senderName), sub: vtxt("sendBackSub", null, "Send the feeling back"), variant: "ghost", href: back, track: "recap-send-back", onClick: () => trk("recap_onward", { kind: "back" }) });
       }
 
-      // ===== vault as the calm footer (only when it wasn't the value action above) =====
+      // ===== vault as a quiet text link (one fewer button), only when it wasn't the value action =====
       if (!vaultIsValue) {
-        addAct({ emoji: "🔐", title: isClaimed() ? vtxt("viewVaultCta", null, "It's in your vault") : vtxt("saveVaultCta", null, "Save to your vault"), sub: vtxt("vaultSub", null, "Safe here anytime"), variant: "ghost", href: "/showcase/", track: "recap-vault", onClick: () => trk("recap_value", { kind: "vault" }) });
+        const vl = document.createElement("a");
+        vl.className = "cer-vault-link"; vl.href = "/showcase/"; vl.setAttribute("data-track", "recap-vault");
+        vl.textContent = isClaimed() ? vtxt("viewVaultCta", null, "It's saved in your vault →") : vtxt("saveVaultCta", null, "Save to your vault →");
+        vl.addEventListener("click", () => trk("recap_value", { kind: "vault" }));
+        acts.appendChild(vl);
       }
 
       mountShelves(recap);
