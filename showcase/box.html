@@ -130,7 +130,7 @@
       font-family: var(--font-main); font-size: 12.8px; font-weight: 700; letter-spacing: -0.01em;
       background: var(--accent-ui); color: #06241a; border: none; padding: 12.8px 29px; border-radius: 74px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 7.5px; box-shadow: 0 10.5px 26px -7.5px var(--accent-ui);
-      transition: transform .2s, box-shadow .25s, opacity .2s; opacity: 0; animation: cta-in .8s 1.6s forwards;
+      transition: transform .2s, box-shadow .25s, opacity .2s; opacity: 1; animation: cta-in .8s 1.6s backwards;
     }
     @keyframes cta-in { from { opacity: 0; transform: translateY(7.5px); } to { opacity: 1; transform: none; } }
     .open-cta:hover { transform: translateY(-2px); box-shadow: 0 13.5px 30px -7.5px var(--accent-ui); }
