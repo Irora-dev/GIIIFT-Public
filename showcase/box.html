@@ -1503,6 +1503,7 @@
       cta.classList.add("cta-pulse");
       cta.textContent = vtxt("beginUnboxing", null, "Begin Unboxing →");
       cta.removeAttribute("disabled");
+      cta.style.visibility = "";   // reveal() hid the idle CTA so it never flashed; show it now as "Begin Unboxing"
       const hint = document.createElement("div");
       hint.className = "cer-hint";
       hint.textContent = vtxt("inspectHint", null, "Drag to look it over · Begin Unboxing when you're ready");
@@ -2302,6 +2303,10 @@
         try { window.scrollTo(0, 0); } catch (e) {}
         intro.classList.add("gone");
         setTimeout(() => { intro.style.display = "none"; }, 750);
+        // No separate "Open your gift" beat: hide that idle CTA so it never flashes,
+        // let the box land, then lift straight into the draggable inspect stage.
+        try { cta.style.visibility = "hidden"; } catch (e) {}
+        setTimeout(() => { try { enterInspect(); } catch (e) {} }, reduce ? 0 : 1050);
       }
       intro.addEventListener("click", reveal);
       if (pkg) pkg.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); } });
