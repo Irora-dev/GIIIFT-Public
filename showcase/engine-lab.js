@@ -88,7 +88,7 @@
     seal: [["value", "text"], ["color", "color"], ["size", RG(.08, .5, .01)]].concat(POS),
     postmark: [["value", "text"], ["color", "color"], ["size", RG(.08, .5, .01)]].concat(POS),
     barcode: [["color", "color"], ["w", RG(.1, 1, .01)]].concat(POS),
-    decal: [["id", "decalid"], ["w", RG(.08, 1, .01)], ["h", RG(.08, 1, .01)]].concat(POS),
+    decal: [["id", "decalid"], ["", "matchbox"], ["bg", "color"], ["ink", "color"], ["w", RG(.08, 1, .01)], ["h", RG(.08, 1, .01)]].concat(POS),
     fade: [["kind", "fadekind"], ["color", "color"], ["angle", RG(0, 360, 1, "°")], ["opacity", RG(0, 1, .05)], ["w", RG(.05, 1, .01)], ["h", RG(.05, 1, .01)]].concat(POS),
     shape: [["shape", "shapekind"], ["fill", "color"], ["fillKind", "fillkind"], ["fill2", "color"], ["fillAngle", RG(0, 360, 1, "°")], ["fillFade", "bool"], ["stroke", "color"], ["strokeW", RG(0, .06, .002)], ["strokeStyle", "strokestyle"], ["radius", RG(0, .5, .01)], ["opacity", RG(0, 1, .05)], ["flipX", "bool"], ["flipY", "bool"], ["w", RG(.02, 1, .01)], ["h", RG(.02, 1, .01)]].concat(POS),
     frame: [["frame", "framekind"], ["treatment", "frametreat"], ["caption", "text"], ["src", "framephoto"], ["stroke", "color"], ["strokeW", RG(0, .06, .002)], ["radius", RG(0, .5, .01)], ["opacity", RG(0, 1, .05)], ["w", RG(.05, 1, .01)], ["h", RG(.05, 1, .01)]].concat(POS),
@@ -141,6 +141,27 @@
       { accent: true, set: { value: "LEVEL UP", font: "orbitron", size: .1, weight: 700, italic: false, w: .86, y: .43, letterSpacing: .06 } },
       { set: { value: "achievement unlocked", font: "monoton", size: .05, weight: 400, italic: false, w: .84, y: .56, color: "#e5e7eb" } } ] },
   ];
+  // Photo collage layouts (Canva-style multi-photo grids). DATA-ONLY: each is a bundle
+  // of EXISTING empty `frame` layers that arrive sharing a fresh `grp` (persistent group),
+  // so they move/scale/reorder together; tap a cell to drop a photo in. No engine change —
+  // addCollage() clones LAYER_DEFAULTS.frame per cell. Coords are face fractions, x/y =
+  // the cell CENTRE. Unlike single placements these are NOT element-scaled: a collage is a
+  // deliberate full-face composition (like a template), so the grid fills the face as drawn.
+  var PHOTO_COLLAGES = [
+    { id: "two-across", name: "2 across", ic: "▢▢", cells: [
+      { x: .275, y: .5, w: .42, h: .62 }, { x: .725, y: .5, w: .42, h: .62 } ] },
+    { id: "two-stacked", name: "2 stacked", ic: "⊟", cells: [
+      { x: .5, y: .275, w: .62, h: .42 }, { x: .5, y: .725, w: .62, h: .42 } ] },
+    { id: "three-strip", name: "3 strip", ic: "▦", cells: [
+      { x: .2, y: .5, w: .28, h: .52 }, { x: .5, y: .5, w: .28, h: .52 }, { x: .8, y: .5, w: .28, h: .52 } ] },
+    { id: "four-grid", name: "4 grid", ic: "⊞", cells: [
+      { x: .28, y: .28, w: .4, h: .4 }, { x: .72, y: .28, w: .4, h: .4 },
+      { x: .28, y: .72, w: .4, h: .4 }, { x: .72, y: .72, w: .4, h: .4 } ] },
+    { id: "feature-two", name: "Feature + 2", ic: "◧", cells: [
+      { x: .34, y: .5, w: .52, h: .66 }, { x: .76, y: .33, w: .3, h: .3 }, { x: .76, y: .67, w: .3, h: .3 } ] },
+    { id: "triptych", name: "Triptych", ic: "|||", cells: [
+      { x: .19, y: .5, w: .3, h: .72 }, { x: .5, y: .5, w: .3, h: .72 }, { x: .81, y: .5, w: .3, h: .72 } ] },
+  ];
   var TOOLS = [
     { id: "templates", title: "Templates", sub: "Start from a design", icon: "templates" },
     { id: "box", title: "Box", sub: "Colour, finish & shape", icon: "box" },
@@ -172,7 +193,46 @@
 
   /* ---------------- templates ---------------- */
   function tdoc(o) { return GBX.normalize(o); }
+  // ROLLOUT #2 (template panels -> editable layers): piece-wise SVG art chunks of the original
+  // panel artwork. Keep the panel's ORIGINAL coordinates in `body` and crop via `viewBox`, so
+  // registration stays pixel-exact; place each piece with fit:"contain", radius:0, noShadow:true
+  // and a layer rect mapped 1:1 from the viewBox (layer x/y/w/h = viewBox centre/size / 100).
+  // Raw svg per piece stays well under ~2900 chars (normElement truncates data URIs at 4000).
+  function svgArt(viewBox, body) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + viewBox + '">' + body + '</svg>';
+    return "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(svg)));
+  }
   var TEMPLATES = [
+    { id: "y2k-frame", name: "Y2K Glow", desc: "Photo in a neon-glow frame", cat: "style", c1: "#1b0a2e", c2: "#0d0518",
+      motif: '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><defs><filter id="y2kMotifG" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="3.2"/></filter></defs><rect width="100" height="100" fill="#160826"/><rect x="27" y="21" width="46" height="52" rx="9" fill="#ff3df0" opacity="0.55" filter="url(#y2kMotifG)"/><rect x="29.5" y="23.5" width="41" height="47" rx="7" fill="#2a1040" stroke="#ffffff" stroke-width="2.4"/><text x="50" y="89" font-family="Verdana,sans-serif" font-size="8" fill="#ffffff" text-anchor="middle" letter-spacing="2.5">Y2K</text></svg>',
+      build: function () {
+        // The owner's Y2K look: photo → white edge line → outer COLOURED blur glow (not a bg wash).
+        // Data-only: the `frame` element already renders stroke (white line) + the universal
+        // `shadow` (the coloured glow). Front = hero frame on a dark gradient; the other faces carry
+        // one glowing ★ so the box stays lively while the front stays the hero. Empty-src frame shows
+        // the 🖼 placeholder = "drop your photo here".
+        var spark = function (pos, size) { return { pos: pos, layers: [
+          { t: "sticker", value: "★", x: 0.5, y: 0.5, size: size, rotate: 0, shadow: { x: 0, y: 0, blur: 0.05, color: "#ff3df0", opacity: 0.85 } } ] }; };
+        return {
+          v: 2, shape: "mailer",
+          palette: { c1: "#1b0a2e", c2: "#0d0518", accent: "#ff3df0", angle: 145, finish: "gradient" },
+          faces: {
+            front: { pos: "front", layers: [
+              { t: "sticker", value: "✦", x: 0.16, y: 0.18, size: 0.1, rotate: 0, shadow: { x: 0, y: 0, blur: 0.04, color: "#3df0ff", opacity: 0.8 } },
+              { t: "sticker", value: "✦", x: 0.85, y: 0.7, size: 0.08, rotate: 0, shadow: { x: 0, y: 0, blur: 0.04, color: "#3df0ff", opacity: 0.8 } },
+              { t: "frame", frame: "rounded", src: "", stroke: "#ffffff", strokeW: 0.014, radius: 0.12, x: 0.5, y: 0.42, w: 0.62, h: 0.6, opacity: 1, rotate: 0,
+                shadow: { x: 0, y: 0, blur: 0.06, color: "#ff3df0", opacity: 0.95 } },
+              { t: "text", value: "✰ Y2K ✰", x: 0.5, y: 0.85, w: 0.8, font: "audiowide", size: 0.08, weight: 700, color: "#ffffff", align: "center", italic: false,
+                shadow: { x: 0, y: 0, blur: 0.035, color: "#3df0ff", opacity: 0.9 } } ] },
+            back: spark("back", 0.26),
+            left: spark("left", 0.22),
+            right: spark("right", 0.22),
+            top: spark("top", 0.22),
+            bottom: spark("bottom", 0.22),
+          },
+          features: {}, items: [{ ticker: "ETH" }], meta: { brand: "Your Gift", serial: "" }
+        };
+      } },
     { id: "blueprint", name: "Blueprint", desc: "Adhesive-label wrap on blueprint paper", cat: "style", c1: "#8bc1e9", c2: "#4f96ff", motif: (GBX.panelSVG ? GBX.panelSVG("blueprint-hero") : ""),
       build: function () {
         // blueprint-blue backgrounds (box-panels.js) wearing the lb-* LABELS across
@@ -197,6 +257,26 @@
               { t: "decal", id: "lb-command",   x: 0.5, y: 0.26, w: 0.76, rotate: -3 },
               { t: "decal", id: "lb-loop-ring", x: 0.5, y: 0.68, w: 0.46 } ] },
             bottom: { pos: "bottom", panel: "blueprint-strip", layers: [] }   // all 10 labels ride the other five faces; the base stays clean
+          },
+          features: {}, items: [{ ticker: "ETH" }], meta: { brand: "Your Gift", serial: "" }
+        };
+      } },
+    { id: "cmyk-print", name: "Overprint", desc: "CMYK halftone wrap, randomized per face", cat: "style", c1: "#1A6BBA", c2: "#D9382A", motif: (GBX.panelSVG ? GBX.panelSVG("cmyk-1") : ""),
+      build: function () {
+        // The owner's animated print-screen shader as a static CMYK-halftone WRAP. Three
+        // dot-screen variants (box-panels.js cmyk-1/2/3) spread across the six faces using
+        // the cube's proper 3-colouring (opposite faces share a variant) so every pair of
+        // ADJACENT / visible-together faces shows a different overprint = "randomized per face".
+        return {
+          v: 2, shape: "mailer",
+          palette: { c1: "#1A6BBA", c2: "#D9382A", accent: "#E6AB24", angle: 135, finish: "matte" },
+          faces: {
+            front:  { pos: "front",  panel: "cmyk-1" },
+            back:   { pos: "back",   panel: "cmyk-1" },
+            left:   { pos: "left",   panel: "cmyk-2" },
+            right:  { pos: "right",  panel: "cmyk-2" },
+            top:    { pos: "top",    panel: "cmyk-3" },
+            bottom: { pos: "bottom", panel: "cmyk-3" }
           },
           features: {}, items: [{ ticker: "ETH" }], meta: { brand: "Your Gift", serial: "" }
         };
@@ -241,7 +321,103 @@
     { id: "holographic", name: "Holographic", desc: "Iridescent foil wrap", c1: "#22d3ee", c2: "#a855f7", motif: (window.GIIIFTBoxStickers && GIIIFTBoxStickers["g-rare-star"] ? GIIIFTBoxStickers["g-rare-star"].svg : ""),
       build: function () { return { palette: { c1: "#22d3ee", c2: "#a855f7", accent: "#f5f3ff", angle: 135, finish: "holo" }, faces: { front: { panel: "holo" } }, items: [{ ticker: "SOL" }] }; } },
     { id: "pop-mecha", name: "Pop Mecha", desc: "Retro pop control panel", c1: "#F26C2A", c2: "#4F61A1", motif: (GBX.panelSVG ? GBX.panelSVG("pop-mecha") : ""),
-      build: function () { return { palette: { c1: "#4F61A1", c2: "#8FD5ED", accent: "#F9C01A", angle: 135, finish: "gradient" }, faces: { front: { pos: "front", panel: "pop-mecha", layers: [] }, back: { pos: "back", panel: "pop-mecha-mech", layers: [] }, left: { pos: "left", panel: "pop-mecha-haz", layers: [] }, right: { pos: "right", panel: "pop-mecha-data", layers: [] }, top: { pos: "top", panel: "pop-mecha-strip", layers: [] }, bottom: { pos: "bottom", panel: "pop-mecha-code", layers: [] } }, items: [{ ticker: "USDC" }] }; } },
+      // ROLLOUT #2: pop-mecha front sliced into layers (was panel:"pop-mecha"). The robot mascot,
+      // spinner dials (spin bakes static — flagged), dot/hazard patterns, equalizer and the 6 corner
+      // screws ride as consolidated svg pieces so the face stays at ~30 layers under the 32 cap.
+      build: function () { return { palette: { c1: "#4F61A1", c2: "#8FD5ED", accent: "#F9C01A", angle: 135, finish: "gradient" }, faces: { front: { pos: "front", layers: [
+        { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#111111", radius: 0, stroke: "none" },                                                                          // ink base
+        { t: "shape", shape: "rect", x: .22, y: .26, w: .40, h: .48, fill: "#F26C2A", radius: 0, stroke: "none" },                                                                    // orange mascot panel
+        { t: "art", src: svgArt("2 2 40 48", '<defs><pattern id="d" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1" fill="#111111"/></pattern></defs><rect x="2" y="2" width="40" height="48" fill="url(#d)" opacity="0.22"/>'), x: .22, y: .26, w: .40, h: .48, fit: "contain", radius: 0, noShadow: true },   // dot overlay
+        { t: "art", src: svgArt("4 2 36 40", '<g transform="translate(22,27)"><line x1="0" y1="-15" x2="0" y2="-20" stroke="#111111" stroke-width="2"/><circle cx="0" cy="-21" r="2.4" fill="#F9C01A" stroke="#111111" stroke-width="1.4"/><rect x="-15" y="-15" width="30" height="27" rx="5" fill="#F4EAE0" stroke="#111111" stroke-width="2.4" stroke-linejoin="round"/><rect x="-11" y="-11" width="22" height="11" rx="2.5" fill="#8FD5ED" stroke="#111111" stroke-width="1.8"/><circle cx="-5.5" cy="-5.5" r="2.5" fill="#111111"/><circle cx="5.5" cy="-5.5" r="2.5" fill="#111111"/><circle cx="-4.6" cy="-6.3" r="0.8" fill="#F4EAE0"/><circle cx="6.4" cy="-6.3" r="0.8" fill="#F4EAE0"/><rect x="-9" y="3" width="18" height="5.5" rx="2" fill="#F9C01A" stroke="#111111" stroke-width="1.6"/><line x1="-3" y1="3" x2="-3" y2="8.5" stroke="#111111" stroke-width="1"/><line x1="3" y1="3" x2="3" y2="8.5" stroke="#111111" stroke-width="1"/></g>'), x: .22, y: .22, w: .36, h: .40, fit: "contain", radius: 0, noShadow: true },   // robot mascot (one unit)
+        { t: "shape", shape: "rect", x: .71, y: .15, w: .54, h: .26, fill: "#F9C01A", radius: 0, stroke: "none" },                                                                    // yellow status panel
+        { t: "text", value: "SYSTEM READY", x: .72, y: .121, w: .5, size: .055, weight: 900, color: "#F4EAE0", font: "archivo", align: "left", style: "sticker", outline1: "#111111", outline2: "#111111", shadow: { x: .01, y: .01, blur: 0, color: "#111111", opacity: .3 } },   // {{title}}
+        { t: "shape", shape: "rect", x: .585, y: .219, w: .23, h: .088, fill: "#F4EAE0", stroke: "#111111", strokeW: .013, radius: 0 },                                               // gauge card 1
+        { t: "text", value: "CORE TEMP", x: .59, y: .202, w: .2, size: .023, weight: 700, color: "#60605a", font: "sharetech", align: "left" },
+        { t: "text", value: "402°K", x: .59, y: .238, w: .2, size: .033, weight: 700, color: "#111111", font: "sharetech", align: "left" },                                           // {{data1}}
+        { t: "shape", shape: "rect", x: .83, y: .219, w: .22, h: .088, fill: "#8FD5ED", stroke: "#111111", strokeW: .013, radius: 0 },                                                // gauge card 2
+        { t: "text", value: "STATUS", x: .84, y: .202, w: .2, size: .023, weight: 700, color: "#60605a", font: "sharetech", align: "left" },
+        { t: "text", value: "O.K.", x: .84, y: .238, w: .2, size: .033, weight: 700, color: "#111111", font: "sharetech", align: "left" },                                            // {{data2}}
+        { t: "shape", shape: "rect", x: .59, y: .40, w: .30, h: .20, fill: "#8FD5ED", radius: 0, stroke: "none" },                                                                    // sky dial panel
+        { t: "art", src: svgArt("47 32 18 18", '<g transform="translate(56,41)"><g class="gbx-a-spin"><circle r="6.6" fill="none" stroke="#111111" stroke-width="2.4" stroke-dasharray="1.9 1.6"/><circle r="6.2" fill="#F9C01A" stroke="#111111" stroke-width="1"/><circle r="2.6" fill="#F4EAE0" stroke="#111111" stroke-width="1"/><circle r="0.9" fill="#111111"/></g></g>'), x: .56, y: .41, w: .18, h: .18, fit: "contain", radius: 0, noShadow: true },   // dial (spin bakes static)
+        { t: "art", src: svgArt("61.5 39 12 12", '<g transform="translate(67.5,45)"><g class="gbx-a-spin"><circle r="4.4" fill="none" stroke="#111111" stroke-width="1.8" stroke-dasharray="1.5 1.3"/><circle r="4.1" fill="#F26C2A" stroke="#111111" stroke-width="0.9"/><circle r="1.6" fill="#F4EAE0" stroke="#111111" stroke-width="0.9"/></g></g>'), x: .675, y: .45, w: .12, h: .12, fit: "contain", radius: 0, noShadow: true },                       // small dial
+        { t: "shape", shape: "rect", x: .87, y: .40, w: .22, h: .20, fill: "#F4EAE0", radius: 0, stroke: "none" },                                                                    // cream switch panel
+        { t: "shape", shape: "rect", x: .87, y: .40, w: .06, h: .12, fill: "#111111", radius: .5, stroke: "none" },                                                                   // switch slot
+        { t: "shape", shape: "rect", x: .87, y: .365, w: .11, h: .07, fill: "#F26C2A", stroke: "#111111", strokeW: .014, radius: .29 },                                               // switch knob
+        { t: "shape", shape: "rect", x: .5, y: .585, w: .96, h: .13, fill: "#111111", radius: 0, stroke: "none" },                                                                    // marquee band
+        { t: "shape", shape: "ellipse", x: .06, y: .585, w: .048, h: .048, fill: "#F26C2A", stroke: "#F4EAE0", strokeW: .01 },                                                        // indicator lamp
+        { t: "text", value: "FUNKY MODE ENGAGED", x: .51, y: .588, w: .8, size: .062, weight: 900, color: "#F9C01A", font: "archivo", align: "left" },                                // {{marquee}}
+        { t: "shape", shape: "rect", x: .18, y: .825, w: .32, h: .31, fill: "#F4EAE0", radius: 0, stroke: "none" },                                                                   // label panel
+        { t: "barcode", x: .18, y: .79, w: .25, color: "#111111" },
+        { t: "text", value: "UNIT 808-V", x: .19, y: .90, w: .26, size: .03, weight: 700, color: "#111111", font: "sharetech", align: "left" },                                       // {{unit}}
+        { t: "text", value: "MFG. FUNKTOWN", x: .19, y: .947, w: .26, size: .023, weight: 400, color: "#4a4a46", font: "sharetech", align: "left" },
+        { t: "art", src: svgArt("36 67 30 31", '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#F9C01A"/><rect x="4" width="4" height="8" fill="#111111"/></pattern></defs><rect x="36" y="67" width="30" height="31" fill="url(#hz)"/>'), x: .51, y: .825, w: .30, h: .31, fit: "contain", radius: 0, noShadow: true },   // hazard block
+        { t: "shape", shape: "rect", x: .51, y: .825, w: .26, h: .11, fill: "#F4EAE0", stroke: "#111111", strokeW: .016, radius: 0, rotate: -5 },                                     // hazard plate
+        { t: "text", value: "DANGER", x: .51, y: .83, w: .3, size: .056, weight: 900, color: "#EE3B24", font: "archivo", align: "center", rotate: -5 },                               // {{hazard}}
+        { t: "shape", shape: "rect", x: .83, y: .825, w: .30, h: .31, fill: "#8FD5ED", radius: 0, stroke: "none" },                                                                   // sky equalizer panel
+        { t: "art", src: svgArt("71 75 27 21", '<g stroke="#111111" stroke-width="1.3"><rect x="72" y="84" width="5" height="11" fill="#F26C2A"/><rect x="78.5" y="79" width="5" height="16" fill="#F9C01A"/><rect x="85" y="82" width="5" height="13" fill="#F26C2A"/><rect x="91.5" y="76" width="5" height="19" fill="#F9C01A"/></g>'), x: .845, y: .855, w: .27, h: .21, fit: "contain", radius: 0, noShadow: true },   // equalizer bars
+        { t: "art", src: svgArt("0 0 100 100", '<g fill="#F4EAE0" stroke="#111111" stroke-width="0.9"><circle cx="5" cy="5" r="1.7"/><circle cx="39" cy="5" r="1.7"/><circle cx="5" cy="47" r="1.7"/><circle cx="95.5" cy="33" r="1.7"/><circle cx="95" cy="95" r="1.7"/><circle cx="5" cy="95" r="1.7"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true }   // corner screws (consolidated)
+      ] },
+        // ROLLOUT #3: the remaining 5 faces sliced too — pop-mecha is the first FULLY-editable
+        // wrap. Reactor/turbines/gauges/recycle/vents ride as svgArt units (spin bakes static —
+        // flagged), every plate is a shape and every readout an editable text layer; tokens bake
+        // their panel defaults (volt HIGH VOLTAGE · rpm RPM x100 · caution/warn · flow COOLANT FLOW
+        // · top THIS END UP · mfg/unit). Each face ≤32 layers.
+        back: { pos: "back", layers: [
+          { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#4F61A1", radius: 0, stroke: "none" },                                          // blue base
+          { t: "art", src: svgArt("0 0 100 100", '<defs><pattern id="d" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.1" fill="#111111"/></pattern></defs><rect width="100" height="100" fill="url(#d)" opacity="0.16"/>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },   // dot overlay
+          { t: "shape", shape: "rect", x: .5, y: .5, w: .94, h: .94, fill: "none", stroke: "#111111", strokeW: .024, radius: 0 },                        // frame
+          { t: "art", src: svgArt("27 15 46 46", '<g transform="translate(50,38)"><circle r="23" fill="#A01B0B"/><circle r="23" fill="#EE3B24" opacity="0.45"/><circle r="14.5" fill="#111111" stroke="#EE3B24" stroke-width="3"/><polygon points="3,-10 8,-10 1,-1 6,-1 -3,11 1,0 -4,0" fill="#F9C01A"/></g>'), x: .5, y: .38, w: .46, h: .46, fit: "contain", radius: 0, noShadow: true },   // reactor core
+          { t: "art", src: svgArt("5 66 28 28", '<g transform="translate(19,80)"><circle r="14" fill="none" stroke="#111111" stroke-width="4.6" stroke-dasharray="3.7 3"/><circle r="13" fill="#F9C01A" stroke="#111111" stroke-width="1.6"/><circle r="5.2" fill="#4F61A1" stroke="#111111" stroke-width="1.6"/><circle r="1.6" fill="#111111"/></g>'), x: .19, y: .80, w: .28, h: .28, fit: "contain", radius: 0, noShadow: true },   // turbine (spin baked static)
+          { t: "art", src: svgArt("73 8 20 20", '<g transform="translate(83,18)"><circle r="10" fill="none" stroke="#111111" stroke-width="3.6" stroke-dasharray="3 2.6"/><circle r="9" fill="#F26C2A" stroke="#111111" stroke-width="1.4"/><circle r="3.4" fill="#F4EAE0" stroke="#111111" stroke-width="1.4"/></g>'), x: .83, y: .18, w: .20, h: .20, fit: "contain", radius: 0, noShadow: true },   // small turbine
+          { t: "art", src: svgArt("67 73 26 26", '<g transform="translate(80,86)"><path d="M-13,0 A13,13 0 0 1 13,0 Z" fill="#F4EAE0" stroke="#111111" stroke-width="2"/><g transform="rotate(-42)"><line x1="0" y1="0" x2="0" y2="-11" stroke="#EE3B24" stroke-width="2"/></g><circle r="2.2" fill="#111111"/></g>'), x: .80, y: .86, w: .26, h: .26, fit: "contain", radius: 0, noShadow: true },   // gauge dial
+          { t: "shape", shape: "rect", x: .5, y: .665, w: .42, h: .09, fill: "#111111", radius: 0, stroke: "none" },                                     // volt plate
+          { t: "text", value: "HIGH VOLTAGE", x: .5, y: .665, w: .42, size: .044, weight: 900, color: "#F9C01A", font: "archivo", align: "center" },     // {{volt}}
+          { t: "text", value: "RPM x100", x: .46, y: .905, w: .3, size: .032, weight: 700, color: "#F4EAE0", font: "sharetech", align: "center" }        // {{rpm}}
+        ] },
+        left: { pos: "left", layers: [
+          { t: "art", src: svgArt("0 0 100 100", '<defs><pattern id="h" width="11" height="11" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5.5" height="11" fill="#F9C01A"/><rect x="5.5" width="5.5" height="11" fill="#111111"/></pattern></defs><rect width="100" height="100" fill="url(#h)"/>'), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // hazard stripes
+          { t: "shape", shape: "rect", x: .5, y: .5, w: .94, h: .94, fill: "none", stroke: "#111111", strokeW: .024, radius: 0 },                        // frame
+          { t: "shape", shape: "rect", x: .5, y: .44, w: .70, h: .30, fill: "#F4EAE0", stroke: "#111111", strokeW: .03, rotate: -5, radius: 0 },          // caution card
+          { t: "art", src: svgArt("44 32 12 11", '<polygon points="50,32 56,43 44,43" fill="#EE3B24" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/>'), x: .50, y: .375, w: .12, h: .11, fit: "contain", radius: 0, noShadow: true, rotate: -5 },   // warning triangle
+          { t: "text", value: "CAUTION", x: .5, y: .45, w: .66, size: .11, weight: 900, color: "#EE3B24", font: "archivo", align: "center", rotate: -5 },  // {{caution}}
+          { t: "shape", shape: "rect", x: .5, y: .735, w: .64, h: .11, fill: "#111111", radius: 0, stroke: "none" },                                     // warn band
+          { t: "text", value: "DO NOT OPEN", x: .5, y: .735, w: .62, size: .042, weight: 700, color: "#F9C01A", font: "sharetech", align: "center" }     // {{warn}}
+        ] },
+        right: { pos: "right", layers: [
+          { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#F4EAE0", radius: 0, stroke: "none" },                                           // cream base
+          { t: "shape", shape: "rect", x: .5, y: .5, w: .94, h: .94, fill: "none", stroke: "#111111", strokeW: .024, radius: 0 },                        // frame
+          { t: "shape", shape: "rect", x: .23, y: .59, w: .26, h: .62, fill: "#8FD5ED", stroke: "#111111", strokeW: .024, radius: 0 },                    // readout module
+          { t: "shape", shape: "rect", x: .23, y: .405, w: .18, h: .09, fill: "#00E5FF", stroke: "#111111", strokeW: .016, radius: .04 },                 // button
+          { t: "shape", shape: "rect", x: .23, y: .605, w: .18, h: .13, fill: "#00E5FF", stroke: "#111111", strokeW: .016, radius: .05 },                 // button (was pulse)
+          { t: "shape", shape: "rect", x: .23, y: .805, w: .18, h: .09, fill: "#00E5FF", stroke: "#111111", strokeW: .016, radius: .04 },                 // button
+          { t: "shape", shape: "rect", x: .23, y: .49, w: .34, h: .06, fill: "#F4EAE0", stroke: "#111111", strokeW: .016, radius: 0 },                     // divider
+          { t: "shape", shape: "rect", x: .23, y: .73, w: .34, h: .06, fill: "#F4EAE0", stroke: "#111111", strokeW: .016, radius: 0 },                     // divider
+          { t: "shape", shape: "rect", x: .505, y: .75, w: .09, h: .26, fill: "#F26C2A", stroke: "#111111", strokeW: .016, radius: 0 },                    // bar
+          { t: "shape", shape: "rect", x: .625, y: .67, w: .09, h: .42, fill: "#F9C01A", stroke: "#111111", strokeW: .016, radius: 0 },                    // bar
+          { t: "shape", shape: "rect", x: .745, y: .72, w: .09, h: .32, fill: "#F26C2A", stroke: "#111111", strokeW: .016, radius: 0 },                    // bar
+          { t: "shape", shape: "rect", x: .865, y: .64, w: .09, h: .48, fill: "#F9C01A", stroke: "#111111", strokeW: .016, radius: 0 },                    // bar
+          { t: "shape", shape: "rect", x: .68, y: .185, w: .48, h: .09, fill: "#111111", radius: 0, stroke: "none" },                                     // flow plate
+          { t: "text", value: "COOLANT FLOW", x: .68, y: .185, w: .46, size: .036, weight: 700, color: "#F9C01A", font: "sharetech", align: "center" }   // {{flow}}
+        ] },
+        top: { pos: "top", layers: [
+          { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#111111", radius: 0, stroke: "none" },                                           // ink base
+          { t: "shape", shape: "rect", x: .5, y: .50, w: 1, h: .24, fill: "#F9C01A", radius: 0, stroke: "none" },                                        // ticker band
+          { t: "shape", shape: "rect", x: .5, y: .372, w: 1, h: .024, fill: "#111111", radius: 0, stroke: "none" },                                      // band edge
+          { t: "shape", shape: "rect", x: .5, y: .632, w: 1, h: .024, fill: "#111111", radius: 0, stroke: "none" },                                      // band edge
+          { t: "shape", shape: "ellipse", x: .07, y: .50, w: .064, h: .064, fill: "#F26C2A", stroke: "#111111", strokeW: .014 },                          // dot
+          { t: "text", value: "THIS END UP", x: .44, y: .505, w: .62, size: .065, weight: 900, color: "#111111", font: "archivo", align: "left" },       // {{top}} — box centred on x; .44/.62 → left-justified from ~13% (clears the dot, before the right vents)
+          { t: "art", src: svgArt("0 0 100 100", '<g stroke="#F4EAE0" stroke-width="2.4"><line x1="14" y1="17" x2="34" y2="17"/><line x1="14" y1="24" x2="34" y2="24"/><line x1="66" y1="17" x2="86" y2="17"/><line x1="66" y1="24" x2="86" y2="24"/><line x1="14" y1="76" x2="34" y2="76"/><line x1="14" y1="83" x2="34" y2="83"/><line x1="66" y1="76" x2="86" y2="76"/><line x1="66" y1="83" x2="86" y2="83"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true }   // vent lines
+        ] },
+        bottom: { pos: "bottom", layers: [
+          { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#F4EAE0", radius: 0, stroke: "none" },                                           // cream base
+          { t: "shape", shape: "rect", x: .5, y: .5, w: .94, h: .94, fill: "none", stroke: "#111111", strokeW: .024, radius: 0 },                        // frame
+          { t: "shape", shape: "rect", x: .5, y: .195, w: .80, h: .11, fill: "#F26C2A", stroke: "#111111", strokeW: .02, radius: 0 },                     // mfg band
+          { t: "text", value: "MFG. FUNKTOWN", x: .5, y: .195, w: .78, size: .052, weight: 900, color: "#F4EAE0", font: "archivo", align: "center" },    // {{mfg}}
+          { t: "barcode", x: .5, y: .52, w: .80, color: "#111111" },                                                                                    // barcode strip (was 15 hand rects)
+          { t: "shape", shape: "rect", x: .5, y: .82, w: .80, h: .12, fill: "#111111", radius: 0, stroke: "none" },                                      // unit band
+          { t: "text", value: "UNIT 808-V", x: .5, y: .82, w: .78, size: .05, weight: 700, color: "#F9C01A", font: "sharetech", align: "center" }        // {{unit}}
+        ] }
+      }, items: [{ ticker: "USDC" }] }; } },
     // ROLLOUT (template-panels -> editable layers, after the cel-crate proof): the kraft "Parcel" front,
     // sliced from the monolithic `kraft` panel into individual removable layers (shape / text). 0 paths in the
     // source, so it slices faithfully. Editable bits ({{msg}}/{{stamp}}/{{avion}}/{{fragile}}) are now plain text layers.
@@ -273,12 +449,58 @@
           v: 2, shape: "mailer",
           palette: { c1: "#7c3aed", c2: "#ec4899", accent: "#fde68a", angle: 135, finish: "gradient" },
           faces: {
-            front: { pos: "front", panel: "manga-front", pattern: "dots", layers: [], panelText: { title2: "FOR YOU" } },
-            back: { pos: "back", panel: "manga-meta", pattern: "dots", layers: [] },
-            left: { pos: "left", panel: "manga-saga", pattern: "dots", layers: [], panelText: { saga1: "YOUR SAGA" } },
-            right: { pos: "right", panel: "manga-panels", pattern: "dots", layers: [], panelText: { fx: "KAYAAA!" } },
-            top: { pos: "top", panel: "manga-panels", pattern: "dots", layers: [] },
-            bottom: { pos: "bottom", panel: "manga-hero", pattern: "dots", layers: [] }
+            // ALL 6 FACES sliced to layers — manga is now a fully-editable wrap (like pop-mecha).
+            // Per the triage rule, painterly clusters (sun, starburst, comic panels, the Chrono
+            // Drifter cover illustration, auth seal, barcodes) + the vertical-rl JP accents ride as
+            // VERBATIM svgArt units (gbx-a spin/breathe baked static — flagged); every {{token}}
+            // field is an editable text layer (page fonts); static micro-text rides in the shells.
+            front: { pos: "front", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#57446C", radius: 0, stroke: "none" },                                                                     // ink-violet base
+              { t: "art", src: svgArt("0 0 100 100", '<defs><pattern id="h" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="0.9" cy="0.9" r="0.8" fill="#17181F"/></pattern></defs><rect width="100" height="100" fill="url(#h)" opacity="0.25"/>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },             // halftone overlay
+              { t: "shape", shape: "ellipse", x: .51, y: .5, w: .67, h: .64, fill: "#17181F", stroke: "none" },                                                                       // sun (ink shadow)
+              { t: "shape", shape: "ellipse", x: .5, y: .5, w: .65, h: .65, fill: "#F2AC29", stroke: "#17181F", strokeW: .02 },                                                      // sun (amber)
+              { t: "art", src: svgArt("0 0 100 100", '<defs><pattern id="s" width="5" height="16" patternUnits="userSpaceOnUse"><line x1="1.5" y1="0" x2="1.5" y2="16" stroke="#17181F" stroke-width="0.4"/><line x1="3.5" y1="0" x2="3.5" y2="16" stroke="#17181F" stroke-width="0.9"/></pattern></defs><rect width="100" height="100" fill="url(#s)" opacity="0.1"/>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },   // speedline overlay
+              { t: "art", src: svgArt("84 27 14 26", '<text x="90.5" y="40" font-family="\'Noto Sans JP\',\'Hiragino Sans\',\'Yu Gothic\',sans-serif" font-weight="900" font-size="5.6" fill="#F2AC29" stroke="#17181F" stroke-width="0.5" paint-order="stroke" style="writing-mode:vertical-rl" text-anchor="middle">ギフト</text>'), x: .91, y: .40, w: .14, h: .26, fit: "contain", radius: 0, noShadow: true },   // JP accent (vertical-rl bakes)
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .94, h: .94, fill: "none", stroke: "#17181F", strokeW: .036, radius: 0 },                                                  // ink border (outer)
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .90, h: .90, fill: "none", stroke: "#17181F", strokeW: .007, radius: 0 },                                                  // ink border (inner)
+              { t: "shape", shape: "rect", x: .5, y: .13, w: .76, h: .09, fill: "#17181F", radius: 0, stroke: "none" },                                                                // tagline bar
+              { t: "text", value: "THE GREATEST GIFT SAGA!", x: .5, y: .137, w: .76, size: .032, weight: 700, color: "#F2AC29", font: "sharetech", align: "center", letterSpacing: .16 },   // {{tagline}}
+              { t: "text", value: "A GIIIFT", x: .5, y: .42, w: .9, size: .23, weight: 400, color: "#E63544", font: "bangers", align: "center", rotate: -5, style: "sticker", outline1: "#17181F", outline2: "#F4F1ED" },   // {{title1}}
+              { t: "text", value: "FOR YOU", x: .5, y: .39, w: .9, size: .20, weight: 400, color: "#F2AC29", font: "bangers", align: "center", rotate: -5, style: "sticker", outline1: "#17181F", outline2: "#F4F1ED" },    // {{title2}}
+              { t: "shape", shape: "rect", x: .225, y: .855, w: .31, h: .13, fill: "#E63544", stroke: "#17181F", strokeW: .014, radius: 0 },                                           // issue box
+              { t: "text", value: "ISSUE No.01", x: .225, y: .832, w: .31, size: .033, weight: 700, color: "#F4F1ED", font: "oswald", align: "center", letterSpacing: .12 },          // {{issue}}
+              { t: "text", value: "¥400", x: .225, y: .885, w: .31, size: .06, weight: 400, color: "#F2AC29", font: "bangers", align: "center" }                                       // {{price}}
+            ] },
+            back: { pos: "back", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#E8DECC", radius: 0, stroke: "none" },                                                                       // cream base
+              { t: "art", src: svgArt("0 0 100 100", `<rect x="3" y="3" width="94" height="94" fill="none" stroke="#17181F" stroke-width="3"/><circle cx="28" cy="32" r="15" fill="none" stroke="#17181F" stroke-width="1.3" stroke-dasharray="3.4 1.8"/><circle cx="28" cy="32" r="11.5" fill="#57446C" stroke="#17181F" stroke-width="1"/><g><path d="M28 24 l2.6 5.4 5.9 0.8 -4.3 4.1 1 5.9 -5.2 -2.8 -5.2 2.8 1 -5.9 -4.3 -4.1 5.9 -0.8 z" fill="#F2AC29"/></g><text x="28" y="14.5" font-family="'Oswald','Arial Narrow',sans-serif" font-weight="700" font-size="3.4" fill="#17181F" text-anchor="middle">APPROVED BY</text><text x="28" y="52.5" font-family="'Oswald','Arial Narrow',sans-serif" font-weight="700" font-size="3.4" fill="#17181F" text-anchor="middle">GIIIFT CODE</text><text x="50.5" y="22" font-family="'Space Mono','Courier New',monospace" font-weight="700" font-size="3" fill="#17181F">SYS://GIIIFT_AUTH</text><text x="50.5" y="29" font-family="'Space Mono','Courier New',monospace" font-size="2.5" fill="#57446C">WARNING: PROLONGED JOY MAY</text><text x="50.5" y="34" font-family="'Space Mono','Courier New',monospace" font-size="2.5" fill="#57446C">CAUSE CHRONAL DELIGHT.</text><text x="50.5" y="39" font-family="'Space Mono','Courier New',monospace" font-size="2.5" fill="#57446C">PRINTED IN NEO-TOKYO SEC-4.</text><g transform="translate(19 60)" fill="#17181F"><rect x="0" y="0" width="2" height="23"/><rect x="4" y="0" width="1" height="23"/><rect x="7" y="0" width="4" height="23"/><rect x="13" y="0" width="1" height="23"/><rect x="16" y="0" width="3" height="23"/><rect x="21.5" y="0" width="2" height="23"/><rect x="26" y="0" width="5" height="23"/><rect x="33" y="0" width="1" height="23"/><rect x="36" y="0" width="3" height="23"/><rect x="41" y="0" width="1" height="23"/><rect x="44" y="0" width="4" height="23"/><rect x="50" y="0" width="2" height="23"/><rect x="54" y="0" width="1" height="23"/><rect x="57" y="0" width="4" height="23"/></g>`), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // auth seal + credits + barcode (spin baked static)
+              { t: "text", value: "7 49201 84729", x: .5, y: .92, w: .7, size: .032, weight: 700, color: "#17181F", font: "sharetech", align: "center", letterSpacing: .06 }            // {{code}}
+            ] },
+            left: { pos: "left", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#E63544", radius: 0, stroke: "none" },                                                                       // red base
+              { t: "art", src: svgArt("0 0 100 100", `<defs><pattern id="mgH" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="0.9" cy="0.9" r="0.8" fill="#17181F"/></pattern></defs><rect width="100" height="100" fill="url(#mgH)" opacity="0.22"/><rect x="3" y="3" width="94" height="94" fill="none" stroke="#17181F" stroke-width="3"/><g><polygon points="96,50 76,40 80,18 60,27 54,4 44,25 26,9 28,32 6,30 22,46 2,58 24,60 14,82 36,75 38,98 52,80 68,93 66,70 90,74 74,58" fill="#F2AC29" stroke="#17181F" stroke-width="2.2" stroke-linejoin="round"/><polygon points="88,50 71,41.5 74.4,23 57.5,30.6 52.4,11 44,28.7 28.7,15.1 30.4,34.6 12,33 25.4,46.4 8.6,56.6 27,58.3 19.3,77 37.6,71.1 39.3,90.6 51,75 64.5,85.5 62.8,66 82.8,69.3 69.3,56.5" fill="none" stroke="#F4F1ED" stroke-width="1" stroke-linejoin="round"/></g>`), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // halftone + starburst (spin baked static)
+              { t: "text", value: "YOUR SAGA", x: .5, y: .45, w: .9, size: .13, weight: 400, color: "#E63544", font: "bangers", align: "center", rotate: -5, style: "sticker", outline1: "#17181F", outline2: "#17181F" },   // {{saga1}}
+              { t: "text", value: "BEGINS!", x: .5, y: .63, w: .9, size: .16, weight: 400, color: "#17181F", font: "bangers", align: "center", rotate: -5 }                              // {{saga2}}
+            ] },
+            right: { pos: "right", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#E8DECC", radius: 0, stroke: "none" },                                                                       // cream base
+              { t: "art", src: svgArt("0 0 100 100", `<defs><pattern id="mpH" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="0.9" cy="0.9" r="0.8" fill="#17181F"/></pattern><pattern id="mpS" width="5" height="16" patternUnits="userSpaceOnUse"><line x1="1.5" y1="0" x2="1.5" y2="16" stroke="#17181F" stroke-width="0.5"/><line x1="3.5" y1="0" x2="3.5" y2="16" stroke="#17181F" stroke-width="1.1"/></pattern><pattern id="mpG" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M6 0 L0 0 0 6" fill="none" stroke="#5EA89A" stroke-width="0.5" stroke-opacity="0.6"/></pattern></defs><rect x="7" y="7" width="48" height="38" fill="#57446C"/><rect x="7" y="7" width="48" height="38" fill="url(#mpS)" opacity="0.18"/><polygon points="14,42 26,16 33,18 22,44" fill="#5EA89A" stroke="#17181F" stroke-width="1.4"/><polygon points="34,42 44,20 49,22 41,44" fill="#F2AC29" stroke="#17181F" stroke-width="1.2"/><rect x="57" y="7" width="36" height="38" fill="#5EA89A"/><rect x="57" y="7" width="36" height="38" fill="url(#mpG)"/><circle cx="75" cy="26" r="11" fill="#E63544" stroke="#17181F" stroke-width="1.6"/><circle cx="75" cy="26" r="11" fill="url(#mpH)" opacity="0.28"/><rect x="7" y="47" width="86" height="46" fill="#E63544"/><rect x="7" y="47" width="86" height="46" fill="url(#mpH)" opacity="0.26"/><g stroke="#17181F" stroke-width="0.7" opacity="0.5"><line x1="50" y1="70" x2="12" y2="50"/><line x1="50" y1="70" x2="12" y2="90"/><line x1="50" y1="70" x2="88" y2="50"/><line x1="50" y1="70" x2="88" y2="90"/></g><g fill="none" stroke="#17181F" stroke-width="3"><rect x="7" y="7" width="48" height="38"/><rect x="57" y="7" width="36" height="38"/><rect x="7" y="47" width="86" height="46"/></g><rect x="3" y="3" width="94" height="94" fill="none" stroke="#17181F" stroke-width="3"/>`), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // comic panels + speed shards (breathe baked static)
+              { t: "text", value: "KAYAAA!", x: .5, y: .77, w: .9, size: .24, weight: 400, color: "#F2AC29", font: "bangers", align: "center", rotate: -6, style: "sticker", outline1: "#17181F", outline2: "#17181F" }   // {{fx}}
+            ] },
+            top: { pos: "top", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#E8DECC", radius: 0, stroke: "none" },                                                                       // cream base
+              { t: "art", src: svgArt("0 0 100 100", `<defs><pattern id="mpH" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><circle cx="0.9" cy="0.9" r="0.8" fill="#17181F"/></pattern><pattern id="mpS" width="5" height="16" patternUnits="userSpaceOnUse"><line x1="1.5" y1="0" x2="1.5" y2="16" stroke="#17181F" stroke-width="0.5"/><line x1="3.5" y1="0" x2="3.5" y2="16" stroke="#17181F" stroke-width="1.1"/></pattern><pattern id="mpG" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M6 0 L0 0 0 6" fill="none" stroke="#5EA89A" stroke-width="0.5" stroke-opacity="0.6"/></pattern></defs><rect x="7" y="7" width="48" height="38" fill="#57446C"/><rect x="7" y="7" width="48" height="38" fill="url(#mpS)" opacity="0.18"/><polygon points="14,42 26,16 33,18 22,44" fill="#5EA89A" stroke="#17181F" stroke-width="1.4"/><polygon points="34,42 44,20 49,22 41,44" fill="#F2AC29" stroke="#17181F" stroke-width="1.2"/><rect x="57" y="7" width="36" height="38" fill="#5EA89A"/><rect x="57" y="7" width="36" height="38" fill="url(#mpG)"/><circle cx="75" cy="26" r="11" fill="#E63544" stroke="#17181F" stroke-width="1.6"/><circle cx="75" cy="26" r="11" fill="url(#mpH)" opacity="0.28"/><rect x="7" y="47" width="86" height="46" fill="#E63544"/><rect x="7" y="47" width="86" height="46" fill="url(#mpH)" opacity="0.26"/><g stroke="#17181F" stroke-width="0.7" opacity="0.5"><line x1="50" y1="70" x2="12" y2="50"/><line x1="50" y1="70" x2="12" y2="90"/><line x1="50" y1="70" x2="88" y2="50"/><line x1="50" y1="70" x2="88" y2="90"/></g><g fill="none" stroke="#17181F" stroke-width="3"><rect x="7" y="7" width="48" height="38"/><rect x="57" y="7" width="36" height="38"/><rect x="7" y="47" width="86" height="46"/></g><rect x="3" y="3" width="94" height="94" fill="none" stroke="#17181F" stroke-width="3"/>`), x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // same comic-panel art, BOOM! variant
+              { t: "text", value: "BOOM!", x: .5, y: .77, w: .9, size: .24, weight: 400, color: "#F2AC29", font: "bangers", align: "center", rotate: -6, style: "sticker", outline1: "#17181F", outline2: "#17181F" }     // {{fx}}
+            ] },
+            bottom: { pos: "bottom", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#E8DECC", radius: 0, stroke: "none" },                                                                       // cream base
+              { t: "art", src: "data:image/jpeg;base64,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1W/VVd19I8R+8VASj1byycl9Tx1XZKdp87JSzUvLbEh/NcnMo30B01ED/wCDvX++9K9J7MMjkaGgEpzmklBKFBt+DvX++9K9J7ML4O9f770r0nsw/ms3SYSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/33pXpPZhfB3r/AH3pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/33pXpPZhfB3r/AH3pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/33pXpPZhfB3r/AH3pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/33pXpPZhfB3r/AH3pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/33pXpPZhfB3r/AH3pXpPZg5rN0YSglCg2/B3r/felek9mF8Hev996V6T2YOazdGEoJQoNvwd6/wB96V6T2YXwd6/33pXpPZg5rN0YSglBu6lRIOLawq3ZCRAH7RPqjHwd6/33pXpPZggcjfJfU8C12dnahOyUy1MS2xAYzXBzJN9QNNDDJJGlpAKVrSCv/9k=", x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true },   // full Chrono Drifter cover: character + spine + credits + barcode (spin/breathe baked static; JP vertical rides as art)
+              { t: "text", value: "CHRONO", x: .525, y: .365, w: .8, size: .16, weight: 400, color: "#E63544", font: "bangers", align: "center", rotate: -5, style: "sticker", outline1: "#17181F", outline2: "#F4F1ED" },   // {{title1}}
+              { t: "text", value: "DRIFTER", x: .525, y: .50, w: .8, size: .14, weight: 400, color: "#F2AC29", font: "bangers", align: "center", rotate: -5, style: "sticker", outline1: "#17181F", outline2: "#F4F1ED" },   // {{title2}}
+              { t: "text", value: "THE GREATEST CYBER-ACTION SAGA!", x: .43, y: .078, w: .52, size: .024, weight: 700, color: "#F2AC29", font: "sharetech", align: "center", letterSpacing: .04 },   // {{tagline}}
+              { t: "text", value: "ISSUE No.01", x: .865, y: .084, w: .16, size: .026, weight: 700, color: "#17181F", font: "oswald", align: "center" },   // {{issue}}
+              { t: "text", value: "¥400", x: .865, y: .138, w: .16, size: .046, weight: 400, color: "#F4F1ED", font: "bangers", align: "center", style: "sticker", outline1: "#17181F", outline2: "#17181F" }   // {{price}}
+            ] }
           },
           features: {}, items: [{ ticker: "ETH" }], meta: { brand: "Your Gift", serial: "" }
         };
@@ -289,7 +511,28 @@
           v: 2, shape: "mailer",
           palette: { c1: "#7c3aed", c2: "#ec4899", accent: "#fde68a", angle: 135, finish: "gradient" },
           faces: {
-            front: { pos: "front", panel: "cel-msg", panelText: { message: "DON'T OPEN" }, pattern: "dots", layers: [] },
+            // ROLLOUT #2: cel-msg front sliced into layers (was panel:"cel-msg" + panelText). Hazard
+            // bands ride as pixel-faithful svg pieces (the proof's solid-yellow approximation, fixed);
+            // panelText "DON'T OPEN" bakes into the message text layer. ~17 layers.
+            front: { pos: "front", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#3c4248", fillKind: "linear", fill2: "#22262a", fillAngle: 135, radius: 0, stroke: "none" },              // steel base
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .97, h: .97, fill: "none", stroke: "#4b525a", strokeW: .015, radius: 0 },                                                 // border
+              { t: "art", src: svgArt("0 13 100 11", '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#ffcc00"/><rect x="4" width="4" height="8" fill="#090a0c"/></pattern></defs><rect x="0" y="14" width="100" height="8.5" fill="url(#hz)" stroke="#090a0c" stroke-width="1"/>'), x: .5, y: .185, w: 1, h: .11, fit: "contain", radius: 0, noShadow: true },   // hazard band (top)
+              { t: "art", src: svgArt("0 82.5 100 11", '<defs><pattern id="hz" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="8" fill="#ffcc00"/><rect x="4" width="4" height="8" fill="#090a0c"/></pattern></defs><rect x="0" y="83.5" width="100" height="8.5" fill="url(#hz)" stroke="#090a0c" stroke-width="1"/>'), x: .5, y: .88, w: 1, h: .11, fit: "contain", radius: 0, noShadow: true },     // hazard band (bottom)
+              { t: "shape", shape: "ellipse", x: .06, y: .06, w: .044, h: .044, fill: "#2b2f34", stroke: "#090a0c", strokeW: .009 },                                                  // rivet
+              { t: "shape", shape: "ellipse", x: .94, y: .06, w: .044, h: .044, fill: "#2b2f34", stroke: "#090a0c", strokeW: .009 },
+              { t: "shape", shape: "ellipse", x: .06, y: .94, w: .044, h: .044, fill: "#2b2f34", stroke: "#090a0c", strokeW: .009 },
+              { t: "shape", shape: "ellipse", x: .94, y: .94, w: .044, h: .044, fill: "#2b2f34", stroke: "#090a0c", strokeW: .009 },
+              { t: "shape", shape: "rect", x: .50, y: .52, w: .7, h: .46, fill: "#090a0c", radius: 0, stroke: "none" },                                                               // envelope shadow
+              { t: "shape", shape: "rect", x: .48, y: .50, w: .7, h: .46, fill: "#f0eee4", stroke: "#090a0c", strokeW: .016, radius: 0 },                                             // envelope card
+              { t: "shape", shape: "rect", x: .48, y: .315, w: .7, h: .09, fill: "#090a0c", radius: 0, stroke: "none" },                                                              // header bar
+              { t: "text", value: "▶ PRIORITY DISPATCH", x: .38, y: .32, w: .44, size: .044, weight: 400, color: "#ffcc00", font: "bebas", align: "left", letterSpacing: .09 },
+              { t: "text", value: "TO: A FRIEND", x: .34, y: .42, w: .36, size: .03, weight: 400, color: "#544c41", font: "sharetech", align: "left" },
+              { t: "text", value: "DON'T OPEN", x: .48, y: .532, w: .64, size: .08, weight: 400, color: "#090a0c", font: "bebas", align: "center", letterSpacing: .05 },              // {{message}}
+              { t: "art", src: svgArt("14 57 68 10", '<line x1="16" y1="62" x2="80" y2="62" stroke="#090a0c" stroke-width="0.5" stroke-dasharray="2 1.5"/>'), x: .48, y: .62, w: .68, h: .1, fit: "contain", radius: 0, noShadow: true },   // tear line
+              { t: "text", value: "FROM: YOU", x: .34, y: .68, w: .36, size: .03, weight: 400, color: "#544c41", font: "sharetech", align: "left" },
+              { t: "barcode", x: .7, y: .678, w: .2, color: "#090a0c" }
+            ] },
             back: { pos: "back", panel: "cel-octo", pattern: "dots", layers: [] },
             left: { pos: "left", panel: "cel-banner", pattern: "dots", layers: [] },
             right: { pos: "right", panel: "cel-crate", pattern: "dots", layers: [] },
@@ -305,8 +548,40 @@
           v: 2, shape: "mailer",
           palette: { c1: "#7c3aed", c2: "#ec4899", accent: "#fde68a", angle: 135, finish: "gradient" },
           faces: {
-            // front upgraded: the rich "Expedition Crate" hero (was explorer-msg, a plain note)
-            front: { pos: "front", panel: "explorer-front", pattern: "dots", layers: [] },
+            // ROLLOUT #2: explorer-front sliced into layers (was panel:"explorer-front"). Straps-with-
+            // buckles ride as unit pieces; the SEAL MEDALLION is ONE piece with its ring text BAKED
+            // (engine curve caps at ±180° — a full-circle textPath can't be a text layer, flagged);
+            // dept/London + the 3 manifest stats consolidate into multi-line texts. ~27 layers.
+            front: { pos: "front", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#DCD0B9", fillKind: "radial", fill2: "#B59E78", radius: 0, stroke: "none" },                              // aged-paper base
+              { t: "art", src: svgArt("0 0 100 100", '<g stroke="#84725C" stroke-width="0.4" opacity=".14"><line x1="33" y1="0" x2="33" y2="100"/><line x1="67" y1="0" x2="67" y2="100"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },             // plank lines
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .9, h: .9, fill: "none", stroke: "#84725C", strokeW: .008, radius: 0 },                                                  // border (outer)
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .85, h: .85, fill: "none", stroke: "#84725C", strokeW: .004, opacity: .6, radius: 0 },                                   // border (inner)
+              { t: "art", src: svgArt("19 0 12 100", '<rect x="20" y="0" width="10" height="100" fill="#332418" stroke="#211A13" stroke-width="0.6"/><g stroke="#ffffff" stroke-opacity=".16" stroke-width="0.5" stroke-dasharray="2 2"><line x1="22" y1="0" x2="22" y2="100"/><line x1="28" y1="0" x2="28" y2="100"/></g><g fill="none" stroke="#C19A5B" stroke-width="1.4"><rect x="21" y="30" width="8" height="6" rx="1"/><rect x="21" y="66" width="8" height="6" rx="1"/></g>'), x: .25, y: .5, w: .12, h: 1, fit: "contain", radius: 0, noShadow: true },   // strap + buckles (left)
+              { t: "art", src: svgArt("69 0 12 100", '<rect x="70" y="0" width="10" height="100" fill="#332418" stroke="#211A13" stroke-width="0.6"/><g stroke="#ffffff" stroke-opacity=".16" stroke-width="0.5" stroke-dasharray="2 2"><line x1="72" y1="0" x2="72" y2="100"/><line x1="78" y1="0" x2="78" y2="100"/></g><g fill="none" stroke="#C19A5B" stroke-width="1.4"><rect x="71" y="30" width="8" height="6" rx="1"/><rect x="71" y="66" width="8" height="6" rx="1"/></g>'), x: .75, y: .5, w: .12, h: 1, fit: "contain", radius: 0, noShadow: true },   // strap + buckles (right)
+              { t: "art", src: svgArt("0 0 100 100", '<g fill="#C19A5B" stroke="#211A13" stroke-width="0.6"><path d="M5,5 L16,5 L16,9 L9,9 L9,16 L5,16 Z"/><path d="M95,5 L84,5 L84,9 L91,9 L91,16 L95,16 Z"/><path d="M5,95 L16,95 L16,91 L9,91 L9,84 L5,84 Z"/><path d="M95,95 L84,95 L84,91 L91,91 L91,84 L95,84 Z"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },   // corner brackets
+              { t: "art", src: svgArt("0 0 100 100", '<g fill="#475C3A" opacity=".9"><path d="M9,22 q6,5 4,13 q-4,-6 -9,-3 q6,-3 5,-10z"/><path d="M91,78 q-6,-5 -4,-13 q4,6 9,3 q-6,3 -5,10z"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },     // foliage
+              { t: "art", src: svgArt("9 14 7 10", '<path d="M12 16 V22 M12 16 L10.5 18 M12 16 L13.5 18" stroke="#211A13" stroke-width="0.9" fill="none"/>'), x: .125, y: .19, w: .07, h: .1, fit: "contain", radius: 0, noShadow: true },                                          // this-end-up arrow
+              { t: "text", value: "THIS END UP", x: .19, y: .256, w: .2, size: .026, weight: 400, color: "#211A13", font: "bebas", align: "left", letterSpacing: .08 },
+              { t: "text", value: "MANIFEST REF", x: .5, y: .138, w: .3, size: .021, weight: 400, color: "#84725C", font: "sharetech", align: "center", letterSpacing: .19 },
+              { t: "text", value: "AMZ-47", x: .5, y: .196, w: .4, size: .07, weight: 400, color: "#211A13", font: "bebas", align: "center" },                                        // {{ref}}
+              { t: "text", value: "TO:", x: .75, y: .143, w: .3, size: .021, weight: 400, color: "#211A13", font: "sharetech", align: "right" },
+              { t: "text", value: "ROYAL MUSEUM", x: .70, y: .185, w: .4, size: .03, weight: 700, color: "#211A13", font: "sharetech", align: "right" },                              // {{dest}}
+              { t: "text", value: "DEPT. OF ANTIQUITIES\nLONDON, UK", x: .70, y: .243, w: .4, size: .02, weight: 400, color: "#84725C", font: "sharetech", align: "right", lineHeight: 1.65 },
+              { t: "shape", shape: "rect", x: .5, y: .29, w: .82, h: .006, fill: "#211A13", radius: 0, stroke: "none" },                                                              // divider
+              { t: "art", src: svgArt("29 29 42 42", '<defs><path id="sl" d="M50 33 a17 17 0 1 1 0 34 a17 17 0 1 1 0 -34" fill="transparent"/></defs><circle cx="50" cy="50" r="19.5" fill="none" stroke="#211A13" stroke-width="1.3"/><circle cx="50" cy="50" r="17" fill="none" stroke="#211A13" stroke-width="0.5"/><text font-family="\'EB Garamond\',serif" font-size="3" fill="#211A13" font-weight="600" letter-spacing="0.3"><textPath href="#sl" startOffset="50%" text-anchor="middle">SOCIETY FOR ARCHAEOLOGICAL EXPLORATION · EST. 1894</textPath></text><circle cx="50" cy="50" r="12.5" fill="#B59E78" stroke="#211A13" stroke-width="0.8"/><path d="M50 39 L56 45 L53 45 L58 51 L42 51 L47 45 L44 45 Z" fill="#211A13"/>'), x: .5, y: .5, w: .42, h: .42, fit: "contain", radius: 0, noShadow: true },   // seal medallion (ring text bakes)
+              { t: "shape", shape: "rect", x: .5, y: .535, w: .5, h: .11, fill: "#DCD0B9", stroke: "#211A13", strokeW: .01, radius: 0 },                                              // title plate
+              { t: "text", value: "AMAZONAS EXPEDITION", x: .5, y: .524, w: .48, size: .046, weight: 400, color: "#211A13", font: "bebas", align: "center", letterSpacing: .065 },    // {{title}}
+              { t: "text", value: "SECTOR 7 · UNDOCUMENTED RUINS", x: .5, y: .567, w: .48, size: .02, weight: 400, color: "#84725C", font: "sharetech", align: "center", letterSpacing: .1 },   // {{sub}}
+              { t: "shape", shape: "rect", x: .5, y: .77, w: .82, h: .006, fill: "#211A13", radius: 0, stroke: "none" },                                                              // divider
+              { t: "text", value: "GR.WT 184 LBS\nDIM   36x24x24\nCAT   ARTIFACT", x: .28, y: .852, w: .34, size: .023, weight: 400, color: "#211A13", font: "sharetech", align: "left", lineHeight: 1.74 },   // manifest stats
+              { t: "text", value: "FRAGILE", x: .71, y: .826, w: .4, size: .07, weight: 400, color: "#211A13", font: "bebas", align: "right" },                                       // {{warn}}
+              { t: "text", value: "HANDLE WITH CARE", x: .71, y: .888, w: .4, size: .02, weight: 400, color: "#84725C", font: "sharetech", align: "right" },
+              { t: "shape", shape: "rect", x: .30, y: .375, w: .30, h: .09, fill: "none", stroke: "#A33327", strokeW: .011, opacity: .8, radius: 0, rotate: -12 },                    // red stamp frame
+              { t: "text", value: "QUARANTINE CLEARED", x: .30, y: .381, w: .3, size: .036, weight: 400, color: "#ad4a39", font: "bebas", align: "center", rotate: -12, letterSpacing: .055 },   // {{stamp1}}
+              { t: "shape", shape: "ellipse", x: .77, y: .67, w: .16, h: .16, fill: "none", stroke: "#211A13", strokeW: .009, opacity: .5 },                                          // date stamp ring
+              { t: "text", value: "DEC 1934", x: .77, y: .676, w: .25, size: .027, weight: 700, color: "#6f6353", font: "sharetech", align: "center", rotate: 8 }                     // {{stamp2}}
+            ] },
             back: { pos: "back", panel: "explorer-side", pattern: "dots", layers: [] },
             left: { pos: "left", panel: "explorer-scan", panelText: { id: "DISCOVERY_" }, pattern: "dots", layers: [] },
             // the personal note kept, moved off the front
@@ -323,7 +598,26 @@
           v: 2, shape: "mailer",
           palette: { c1: "#8BC3F0", c2: "#67AEE6", accent: "#F28C9F", angle: 135, finish: "gradient" },
           faces: {
-            front: { pos: "front", panel: "sugar-cake", pattern: "dots", layers: [] },
+            // ROLLOUT #2: sugar-cake front sliced into layers (was panel:"sugar-cake"). THE CAKE rides
+            // as three meaningful pieces — plate+body+drips / candles+flames / face+cherry+sprinkles —
+            // so candles or the face can be removed individually (breathe/pulse bake static). ~15 layers.
+            front: { pos: "front", pattern: "dots", layers: [
+              { t: "shape", shape: "rect", x: .5, y: .5, w: 1, h: 1, fill: "#67AEE6", radius: 0, stroke: "none" },                                                                    // sky base
+              { t: "art", src: svgArt("0 0 100 100", '<defs><pattern id="d" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1.7" fill="#FDFCE6" opacity=".5"/><circle cx="9.5" cy="9.5" r="1.7" fill="#FDFCE6" opacity=".5"/></pattern></defs><rect width="100" height="100" fill="url(#d)"/>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },   // confetti dots
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .96, h: .96, fill: "none", stroke: "#2B1F4C", strokeW: .026, radius: .052 },                                              // ink border
+              { t: "shape", shape: "rect", x: .5, y: .5, w: .896, h: .896, fill: "none", stroke: "#FDFCE6", strokeW: .009, opacity: .7, radius: .039 },                               // cream border
+              { t: "text", value: "HAPPY B-DAY!", x: .53, y: .143, w: .8, size: .092, weight: 600, color: "#FDFCE6", font: "fredoka", align: "center", rotate: -3, style: "sticker", outline1: "#2B1F4C", outline2: "#2B1F4C", letterSpacing: .03, shadow: { x: .011, y: .011, blur: 0, color: "#2B1F4C", opacity: 1 } },   // {{title}}
+              { t: "art", src: svgArt("18 24 64 68", '<ellipse cx="50" cy="83.5" rx="29" ry="6.5" fill="#67AEE6" stroke="#2B1F4C" stroke-width="1.4"/><ellipse cx="50" cy="82" rx="29" ry="6.5" fill="#ffffff" stroke="#2B1F4C" stroke-width="1.4"/><path d="M28 81.5 C28 81.5 24.5 60 31 52.5 C38 44.5 62 44.5 69 52.5 C75.5 60 72 81.5 72 81.5 Z" fill="#FDFCE6" stroke="#2B1F4C" stroke-width="1.6" stroke-linejoin="round"/><path d="M34 70.5 l0 5 M42 72.6 l0 5 M50 73.5 l0 5 M58 72.6 l0 5 M66 70.5 l0 5" stroke="#2B1F4C" stroke-width="1" stroke-linecap="round" opacity=".45"/><path d="M24 50 C20 41 28 33 36 36 C39 27 53 25 58 31 C68 27 77 36 71 45 C76 52 68 59 62 55 C61.5 61 56 62 55 57.5 C50 62.5 42 62 39.5 57 C39 63 32 63 31.5 57.5 C26 59.5 22 55 24 50 Z" fill="#D92548" stroke="#2B1F4C" stroke-width="1.6" stroke-linejoin="round"/>'), x: .5, y: .58, w: .64, h: .68, fit: "contain", radius: 0, noShadow: true },   // cake: plate + body + drip frosting
+              { t: "art", src: svgArt("33 19 34 17", '<rect x="35" y="26.5" width="3.4" height="7.5" rx="1.1" fill="#FDFCE6" stroke="#2B1F4C" stroke-width="1.1"/><path d="M35.2 29.8 l3 -1.1 M35.2 32.8 l3 -1.1" stroke="#F28C9F" stroke-width="1" stroke-linecap="round"/><rect x="61.6" y="26.5" width="3.4" height="7.5" rx="1.1" fill="#FDFCE6" stroke="#2B1F4C" stroke-width="1.1"/><path d="M61.8 29.8 l3 -1.1 M61.8 32.8 l3 -1.1" stroke="#F28C9F" stroke-width="1" stroke-linecap="round"/><path d="M36.7 21.6 C35.2 23.9 35.6 25.7 36.7 25.7 C37.8 25.7 38.2 23.9 36.7 21.6 Z" fill="#FFD166" stroke="#2B1F4C" stroke-width=".9"/><path d="M63.3 21.6 C61.8 23.9 62.2 25.7 63.3 25.7 C64.4 25.7 64.8 23.9 63.3 21.6 Z" fill="#FFD166" stroke="#2B1F4C" stroke-width=".9"/>'), x: .5, y: .275, w: .34, h: .17, fit: "contain", radius: 0, noShadow: true },   // cake: candles + flames
+              { t: "art", src: svgArt("30 20 40 33", '<path d="M50 27.5 q1 -4.5 4.8 -5.5" fill="none" stroke="#2B1F4C" stroke-width="1.2" stroke-linecap="round"/><circle cx="50" cy="31" r="4.4" fill="#B01E41" stroke="#2B1F4C" stroke-width="1.3"/><path d="M47.6 29.6 q.9 -1.5 2.5 -1.7" fill="none" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/><path d="M39.5 45.5 q2.4 -2.6 4.8 0" fill="none" stroke="#2B1F4C" stroke-width="1.3" stroke-linecap="round"/><circle cx="58" cy="45" r="2.5" fill="#2B1F4C"/><circle cx="58.9" cy="44.1" r=".85" fill="#ffffff"/><path d="M47.5 50 q2.5 3 5 0" fill="none" stroke="#2B1F4C" stroke-width="1.3" stroke-linecap="round"/><ellipse cx="38" cy="50" rx="2.5" ry="1.5" fill="#F28C9F" opacity=".9"/><ellipse cx="61.5" cy="49.5" rx="2.5" ry="1.5" fill="#F28C9F" opacity=".9"/><rect x="31" y="40.5" width="2.6" height="1.1" rx=".55" fill="#FFD166" transform="rotate(22 32.3 41)"/><rect x="43" y="35.5" width="2.6" height="1.1" rx=".55" fill="#FDFCE6" transform="rotate(-18 44.3 36)"/><rect x="52" y="37.5" width="2.6" height="1.1" rx=".55" fill="#67AEE6" transform="rotate(30 53.3 38)"/><rect x="62" y="39.5" width="2.6" height="1.1" rx=".55" fill="#FFD166" transform="rotate(-24 63.3 40)"/><rect x="36" y="44" width="2.6" height="1.1" rx=".55" fill="#FDFCE6" transform="rotate(-30 37.3 44.5)"/><rect x="66" y="46" width="2.6" height="1.1" rx=".55" fill="#FDFCE6" transform="rotate(18 67.3 46.5)"/>'), x: .5, y: .365, w: .4, h: .33, fit: "contain", radius: 0, noShadow: true },   // cake: face + cherry + sprinkles
+              { t: "art", src: svgArt("0 0 100 100", '<g transform="translate(87.5 26)"><path d="M0 -4.2 L1 -1 L4.2 0 L1 1 L0 4.2 L-1 1 L-4.2 0 L-1 -1 Z" fill="#FDFCE6" stroke="#2B1F4C" stroke-width=".9" stroke-linejoin="round"/></g><g transform="translate(10.5 62) scale(.78)"><path d="M0 -4.2 L1 -1 L4.2 0 L1 1 L0 4.2 L-1 1 L-4.2 0 L-1 -1 Z" fill="#FFD166" stroke="#2B1F4C" stroke-width=".9" stroke-linejoin="round"/></g><g transform="translate(90 71) scale(.6)"><path d="M0 -4.2 L1 -1 L4.2 0 L1 1 L0 4.2 L-1 1 L-4.2 0 L-1 -1 Z" fill="#FDFCE6" stroke="#2B1F4C" stroke-width=".9" stroke-linejoin="round"/></g>'), x: .5, y: .5, w: 1, h: 1, fit: "contain", radius: 0, noShadow: true },   // sparkles
+              { t: "shape", shape: "ellipse", x: .142, y: .142, w: .172, h: .172, fill: "#2B1F4C", stroke: "none" },                                                                  // badge shadow
+              { t: "shape", shape: "ellipse", x: .13, y: .13, w: .172, h: .172, fill: "#D92548", stroke: "#2B1F4C", strokeW: .015 },                                                  // badge
+              { t: "text", value: "OMG!", x: .13, y: .135, w: .2, size: .045, weight: 600, color: "#FDFCE6", font: "fredoka", align: "center", rotate: -12 },                         // {{badge}}
+              { t: "shape", shape: "rect", x: .507, y: .923, w: .35, h: .084, fill: "#2B1F4C", radius: .5, stroke: "none", rotate: 2 },                                               // tag shadow
+              { t: "shape", shape: "rect", x: .495, y: .911, w: .35, h: .084, fill: "#FFD166", stroke: "#2B1F4C", strokeW: .014, radius: .5, rotate: 2 },                             // tag pill
+              { t: "text", value: "MAX VIBES", x: .495, y: .911, w: .35, size: .042, weight: 600, color: "#2B1F4C", font: "fredoka", align: "center", rotate: 2, letterSpacing: .12 } // {{tag}}
+            ] },
             back: { pos: "back", panel: "sugar-slice", pattern: "dots", layers: [] },
             left: { pos: "left", panel: "sugar-cupcake", pattern: "dots", layers: [] },
             // the bakery order ticket carries to/message/from (the personal note face)
@@ -332,6 +626,18 @@
             bottom: { pos: "bottom", panel: "sugar-stripes", pattern: "dots", layers: [] }
           },
           features: {}, items: [{ ticker: "USDC" }], meta: { brand: "Your Gift", serial: "" }
+        };
+      } },
+    { id: "dvd-bounce", name: "DVD Bounce", desc: "Black box · a GIIIFT logo bounces on every face · they drift across & pile up · corner hit = ✨", cat: "style", c1: "#0a0a0a", c2: "#000000",
+      motif: '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" fill="#0a0a0a"/><g fill="#ff4fa3"><text x="50" y="45" text-anchor="middle" font-family="Arial Black,sans-serif" font-weight="900" font-size="21" transform="skewX(-9)">GIIIFT</text><path fill-rule="evenodd" d="M50 52 C72 52 88 56 88 60 C88 64 72 68 50 68 C28 68 12 64 12 60 C12 56 28 52 50 52 Z M50 57 C43 57 38 58 38 60 C38 62 43 63 50 63 C57 63 62 62 62 60 C62 58 57 57 50 57 Z"/></g></svg>',
+      build: function () {
+        var f = function (pos) { return { pos: pos, pattern: "none", layers: [] }; };
+        return {
+          v: 2, shape: "mailer",
+          palette: { c1: "#0a0a0a", c2: "#000000", accent: "#ff4fa3", angle: 135, finish: "matte" },
+          faces: { front: f("front"), back: f("back"), left: f("left"), right: f("right"), top: f("top"), bottom: f("bottom") },
+          features: {}, items: [], meta: { brand: "", serial: "" },
+          screensaver: { kind: "dvd", color: "#ff4fa3", speed: 0.17, cross: 0.32, flash: true, perFace: true }
         };
       } },
   ];
@@ -604,6 +910,21 @@
     rerender(); record();
     announce(combo.name + " text pairing added as a group to the " + activeFace + " face");
   }
+  function addCollage(id) {                                     // Photo collage: a bundle of empty `frame` layers in one persistent group, laid out as a grid
+    var col = null; for (var ci = 0; ci < PHOTO_COLLAGES.length; ci++) if (PHOTO_COLLAGES[ci].id === id) { col = PHOTO_COLLAGES[ci]; break; }
+    if (!col) return;
+    var L = faceLayers(), gid = nextGrpId(), start = L.length;
+    col.cells.forEach(function (cell) {
+      var o = clone(LAYER_DEFAULTS.frame);
+      o.frame = "rounded"; o.radius = .05; o.stroke = "#ffffff"; o.strokeW = .01; o.src = "";   // white-bordered photo slots; empty src renders the "🖼" drop placeholder
+      Object.keys(cell).forEach(function (key) { o[key] = cell[key]; });   // x/y/w/h centre + size (NO element-scale: the layout is drawn to fill the face)
+      o.grp = gid;
+      L.push(o);
+    });
+    selectLayer(activeFace, start);                            // selecting the head auto-selects the whole persistent group (grp)
+    rerender(); record();
+    announce(col.name + " photo collage (" + col.cells.length + " empty frames) added as a group to the " + activeFace + " face. Tap a frame to add a photo.");
+  }
   function applyPanel(id) {
     if (!GBX.PANELS[id]) return; var f = doc.faces[activeFace];
     f.panel = id; delete f.panelText; delete f.panelScale;     // layers stay: panels are the base, compositions ride on top
@@ -613,6 +934,75 @@
     announce((GBX.PANELS[id].name || "Panel") + " applied to the " + activeFace + " face" + (kept ? ", keeping " + kept + " layers" : ""));
   }
   function clearPanel() { delete doc.faces[activeFace].panel; delete doc.faces[activeFace].panelText; delete doc.faces[activeFace].panelScale; rerender(); record(); renderInspector(); announce("Panel cleared from the " + activeFace + " face"); }
+  // map a panel's font-family string to one of the editor's font keys (best-effort)
+  function mapFontFamily(fam) {
+    var first = (String(fam || "").split(",")[0] || "").replace(/['"]/g, "").trim().toLowerCase();
+    if (!first) return "display";
+    var FONTS = (GBX && GBX.FONTS) || {};
+    for (var k in FONTS) { if (((FONTS[k] && FONTS[k].name) || "").toLowerCase() === first) return k; }
+    if (/arial black|impact|anton|haas|helvetica neue/.test(first)) return "anton";
+    if (/mono|courier|consol|share tech|space mono/.test(first)) return "sharetech";
+    if (/bangers|comic/.test(first)) return "bangers";
+    if (/oswald|narrow|bebas/.test(first)) return "oswald";
+    if (/playfair|georgia|times|serif|cinzel|abril/.test(first)) return "playfair";
+    if (/archivo|grotesk|inter|manrope/.test(first)) return "archivo";
+    return "display";
+  }
+  // GENERIC PANEL EXPLODER: turn a paneled face into editable layers — a verbatim (or rasterised, to dodge
+  // box-engine's 4000-char svg-art cap) art piece + each {{token}} field pulled out as a measured text layer.
+  // Runs in-browser, so token text is positioned by getBBox() of the substituted render = precise.
+  function explodePanel() {
+    var fc = doc.faces[activeFace]; var id = fc && fc.panel; if (!id) return;
+    var P = GBX.PANELS[id]; if (!P || !P.svg) { announce("This panel can't be broken apart"); return; }
+    var raw = P.svg, fields = P.fields || [], pText = fc.panelText || {};
+    function fieldVal(key) { var v = null; fields.forEach(function (f) { if (f.key === key) v = f.value; }); return (pText[key] != null) ? pText[key] : (v != null ? v : ""); }
+    var xmlns = '<svg xmlns="http://www.w3.org/2000/svg" ';
+    // raw parse: which <text> (in document order) carry a {{token}}
+    var rawDoc = new DOMParser().parseFromString(raw.replace("<svg ", xmlns), "image/svg+xml");
+    var rawTexts = [].slice.call(rawDoc.documentElement.querySelectorAll("text"));
+    var byKey = {};
+    rawTexts.forEach(function (t, i) { var m = /\{\{(\w+)\}\}/.exec(t.textContent || ""); if (m) (byKey[m.key = m[1]] = byKey[m[1]] || []).push({ i: i, el: t }); });
+    // art shell = raw minus token texts minus animation classes (keep bg + all static art)
+    var artDoc = new DOMParser().parseFromString(raw.replace("<svg ", xmlns), "image/svg+xml");
+    [].slice.call(artDoc.documentElement.querySelectorAll("text")).forEach(function (t) { if (/\{\{\w+\}\}/.test(t.textContent || "")) t.remove(); });
+    [].slice.call(artDoc.documentElement.querySelectorAll("[class]")).forEach(function (e) { if (/gbx-a/.test(e.getAttribute("class") || "")) e.removeAttribute("class"); });
+    var artBody = ""; [].slice.call(artDoc.documentElement.childNodes).forEach(function (n) { artBody += new XMLSerializer().serializeToString(n); });
+    artBody = artBody.replace(/ xmlns="http:\/\/www\.w3\.org\/2000\/svg"/g, "").replace(/ xmlns:xlink="[^"]*"/g, "");
+    // measure token positions by rendering the substituted panel offscreen
+    var holder = el("div"); holder.style.cssText = "position:fixed;left:-99999px;top:0;width:400px;height:400px;pointer-events:none";
+    holder.innerHTML = GBX.panelSVG(id, pText, fc.panelScale); document.body.appendChild(holder);
+    var rTexts = []; var rsvg = holder.querySelector("svg"); if (rsvg) rTexts = [].slice.call(rsvg.querySelectorAll("text"));
+    var textLayers = [];
+    Object.keys(byKey).forEach(function (key) {
+      var occ = byKey[key], top = occ[occ.length - 1], a = top.el, rt = rTexts[top.i], bb = null;
+      try { bb = rt ? rt.getBBox() : null; } catch (e) { }
+      var fs = parseFloat(a.getAttribute("font-size") || "4");
+      var fill = a.getAttribute("fill") || ((a.getAttribute("style") || "").match(/fill:\s*([^;]+)/) || [])[1] || "#111111";
+      var rot = 0, rm = /rotate\(\s*(-?[\d.]+)/.exec(a.getAttribute("transform") || ""); if (rm) rot = parseFloat(rm[1]);
+      var cx, cy, w;
+      if (bb && bb.width) { cx = (bb.x + bb.width / 2) / 100; cy = (bb.y + bb.height / 2) / 100; w = Math.min(1, bb.width / 100 * 1.5 + 0.07); }   // generous width so the re-rendered text (incl. sticker outline) doesn't wrap; align:center keeps the position
+      else { cx = parseFloat(a.getAttribute("x") || "50") / 100; cy = parseFloat(a.getAttribute("y") || "50") / 100 - fs * 0.0035; w = 0.6; }
+      var L = { t: "text", value: String(fieldVal(key)), x: +cx.toFixed(4), y: +cy.toFixed(4), w: +w.toFixed(3), size: +(fs / 100).toFixed(4), weight: parseInt(a.getAttribute("font-weight") || "700", 10) || 700, color: String(fill).trim(), font: mapFontFamily(a.getAttribute("font-family")), align: "center", rotate: rot };
+      if (occ.length > 1) { L.style = "sticker"; L.outline1 = occ[0].el.getAttribute("fill") || "#111111"; L.outline2 = "#ffffff"; }
+      textLayers.push(L);
+    });
+    holder.remove();
+    var existing = fc.layers || [];
+    function finish(artSrc) {
+      fc.layers = [{ t: "art", src: artSrc, x: .5, y: .5, w: 1, h: 1, fit: "fill", radius: 0, noShadow: true }].concat(textLayers, existing);
+      delete fc.panel; delete fc.panelText; delete fc.panelScale;
+      selectLayer(activeFace, 0); rerender(); record(); renderInspector(); refreshStageToolbar && refreshStageToolbar();
+      announce((P.name || "Panel") + " broken into " + fc.layers.length + " layer" + (fc.layers.length > 1 ? "s" : ""));
+    }
+    var artURI = svgArt("0 0 100 100", artBody);
+    if (artURI.length <= 4000) { finish(artURI); return; }
+    // too big for the engine's svg-art cap → rasterise the (opaque, bg-backed) art shell to a JPEG
+    var full = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' + artBody + "</svg>";
+    var img = new Image();
+    img.onload = function () { var N = 460, c = document.createElement("canvas"); c.width = N; c.height = N; try { c.getContext("2d").drawImage(img, 0, 0, N, N); finish(c.toDataURL("image/jpeg", 0.82)); } catch (e) { finish(artURI.slice(0, 4000)); } };
+    img.onerror = function () { finish(artURI.slice(0, 4000)); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(full);
+  }
   function panelFamilies() {
     var sets = window.GIIIFTBoxPanelSets || [], all = GBX.PANELS;
     return sets.map(function (s) {
@@ -721,6 +1111,24 @@
     });
     if (!moved) return;
     rerender(); record(); renderInspector(); refreshStageToolbar();
+  }
+  function moveSelEnd(dir) { // dir +1 = bring to front (top of the stack), -1 = send to back (bottom) — selection stays a block
+    if (!sel) return; var L = doc.faces[sel.face].layers;
+    var set = selAll().slice().sort(function (a, b) { return a - b; }); if (!set.length) return;
+    var inSet = {}; set.forEach(function (i2) { inSet[i2] = 1; });
+    var block = set.map(function (i2) { return L[i2]; });
+    var rest = L.filter(function (_, i2) { return !inSet[i2]; });
+    if (!rest.length) return;
+    var base = dir > 0 ? rest.length : 0;
+    doc.faces[sel.face].layers = dir > 0 ? rest.concat(block) : block.concat(rest);
+    var map = {}; set.forEach(function (oldI, k) { map[oldI] = base + k; });   // selected block keeps its order, now contiguous
+    sel.li = map[sel.li]; selX = selX.map(function (i2) { return map[i2]; });
+    rerender(); record(); renderInspector(); refreshStageToolbar();
+  }
+  function toggleLockSel() { // lock/unlock the whole selection together (synced to the anchor's new state)
+    if (!sel) return; var L = doc.faces[sel.face].layers; var to = !L[sel.li].locked;
+    selAll().forEach(function (i2) { if (L[i2]) L[i2].locked = to; });
+    rerender(); record(); renderInspector(); refreshStageToolbar(); announce(to ? "Locked" : "Unlocked");
   }
   // ---- clipboard: copy the current selection, paste clones onto the active face ----
   // Internal (not the OS clipboard) so it round-trips full layer objects, incl. art data-URIs.
@@ -923,6 +1331,7 @@
     { id: "typewriter", name: "Typewriter", p: { font: "typewriter", color: "#222222", style: "plain", effect: "none", letterSpacing: 0.02 } },
     { id: "pixel", name: "Pixel", p: { font: "pressstart", color: "#5cf25c", style: "plain", effect: "none" } },
     { id: "creep", name: "Creep", p: { font: "creepster", color: "#1fa637", style: "sticker", outline1: "#151515", outline2: "#151515", effect: "none" } },
+    { id: "overprint", name: "Overprint", p: { font: "anton", color: "#e7ad1e", style: "plain", effect: "shadow", letterSpacing: -0.04, italic: false } },
     { id: "clean", name: "Clean", p: { style: "plain", effect: "none", finish: "none", fillKind: "solid" } },
   ];
   var STYLE_DEFS = { style: "plain", effect: "none", effectColor: "#ffe066", finish: "none", fillKind: "solid", fill2: "#7c3aed", fillAngle: 135, outline1: "#ffffff", outline2: "#111111", letterSpacing: 0, italic: false, distress: 0 };
@@ -1133,7 +1542,7 @@
     body.appendChild(tip);
   }
   function buildPropControl(L, prop, kind) {
-    var label = prop === "flipX" ? "Flip ↔" : prop === "flipY" ? "Flip ↕" : prop === "outline1" ? "Outline" : prop === "outline2" ? "Edge" : prop === "effectColor" ? "Effect colour" : prop === "fillKind" ? "Fill" : prop === "fill2" ? "Fill 2" : prop === "fillAngle" ? "Angle" : prop === "fillFade" ? "Fade to clear" : prop === "saturate" ? "Saturation" : prop === "lineHeight" ? "Line height" : prop === "letterSpacing" ? "Letter spacing" : prop === "strokeStyle" ? "Border style" : prop === "outlineW" ? "Sticker outline" : prop === "outlineColor" ? "Outline colour" : prop === "softShadow" ? "Soft shadow" : prop === "finish" ? "Finish" : prop === "look" ? "Looks" : prop === "glyphs" ? "Pick a glyph" : prop === "anim" ? "Animate" : prop === "treatment" ? "Frame style" : prop === "caption" ? "Caption" : prop === "blend" ? "Blend" : prop === "ecc" ? "Error correction" : prop === "dark" ? "Modules" : prop === "light" ? "Background" : prop === "transparentBg" ? "Transparent bg" : cap(prop);
+    var label = prop === "bg" ? "Sticker bg" : prop === "ink" ? "Ink / text" : prop === "flipX" ? "Flip ↔" : prop === "flipY" ? "Flip ↕" : prop === "outline1" ? "Outline" : prop === "outline2" ? "Edge" : prop === "effectColor" ? "Effect colour" : prop === "fillKind" ? "Fill" : prop === "fill2" ? "Fill 2" : prop === "fillAngle" ? "Angle" : prop === "fillFade" ? "Fade to clear" : prop === "saturate" ? "Saturation" : prop === "lineHeight" ? "Line height" : prop === "letterSpacing" ? "Letter spacing" : prop === "strokeStyle" ? "Border style" : prop === "outlineW" ? "Sticker outline" : prop === "outlineColor" ? "Outline colour" : prop === "softShadow" ? "Soft shadow" : prop === "finish" ? "Finish" : prop === "look" ? "Looks" : prop === "glyphs" ? "Pick a glyph" : prop === "anim" ? "Animate" : prop === "treatment" ? "Frame style" : prop === "caption" ? "Caption" : prop === "blend" ? "Blend" : prop === "ecc" ? "Error correction" : prop === "dark" ? "Modules" : prop === "light" ? "Background" : prop === "transparentBg" ? "Transparent bg" : cap(prop);
     function setV(v, c) { L[prop] = v; rerender(); if (c) record(); if (prop === "value" || prop === "title" || prop === "label") updateCrumb(); }
     if (kind === "text") return textField(label, function () { return L[prop]; }, setV);
     if (kind === "textarea") return textField(label, function () { return L[prop]; }, setV, { area: true });
@@ -1154,6 +1563,7 @@
       setV(v, true); renderInspector();
     });   // re-render so the effect-colour picker shows/hides
     if (kind === "decalid") return decalSwap(L);
+    if (kind === "matchbox") return matchBoxField(L);
     if (kind === "shapekind") return segField(label, SHAPE_OPTS, function () { return L.shape || "rect"; }, function (v) { setV(v, true); renderInspector(); });
     if (kind === "textfinish") return segField(label, [{ value: "none", label: "None" }, { value: "gold", label: "Gold" }, { value: "silver", label: "Silver" }, { value: "rosegold", label: "Rose" }, { value: "holo", label: "Holo" }], function () { return L.finish || "none"; }, function (v) { setV(v, true); });
     if (kind === "strokestyle") return segField(label, [{ value: "solid", label: "——" }, { value: "dashed", label: "– –" }, { value: "dotted", label: "· ·" }], function () { return L.strokeStyle || "solid"; }, function (v) { setV(v, true); });
@@ -1312,6 +1722,41 @@
     return w.f;
   }
 
+  /* ---- sticker recolour: "Match to box" + custom bg/ink (engine reads L.bg / L.ink → --gbx-deco-* vars) ---- */
+  function mbHexToRgb(h) {
+    var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(h || "").trim());
+    if (!m) return [124, 58, 237];
+    var x = m[1]; if (x.length === 3) x = x[0] + x[0] + x[1] + x[1] + x[2] + x[2];
+    var n = parseInt(x, 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  function mbHex(r, g, b) { return "#" + [r, g, b].map(function (v) { return ("0" + Math.max(0, Math.min(255, Math.round(v))).toString(16)).slice(-2); }).join(""); }
+  function matchBoxColors() {
+    // sticker bg = a SHADE of the box's primary colour, pushed away for legibility; ink = guaranteed-contrast text
+    var c = mbHexToRgb((doc.palette && doc.palette.c1) || "#7c3aed");
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), h = 0, s = 0, l = (mx + mn) / 2;
+    if (mx !== mn) { var d = mx - mn; s = l > 0.5 ? d / (2 - mx - mn) : d / (mx + mn); if (mx === r) h = (g - b) / d + (g < b ? 6 : 0); else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h /= 6; }
+    var l2 = l < 0.5 ? Math.min(0.86, l + 0.20) : Math.max(0.15, l - 0.24);
+    var s2 = Math.max(0, Math.min(1, s * 0.92));
+    function hue(p, q, t) { if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1 / 6) return p + (q - p) * 6 * t; if (t < 1 / 2) return q; if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6; return p; }
+    var q = l2 < 0.5 ? l2 * (1 + s2) : l2 + s2 - l2 * s2, p = 2 * l2 - q;
+    var br = hue(p, q, h + 1 / 3) * 255, bg = hue(p, q, h) * 255, bb = hue(p, q, h - 1 / 3) * 255;
+    var lum = (0.2126 * br + 0.7152 * bg + 0.0722 * bb) / 255;
+    return { bg: mbHex(br, bg, bb), ink: lum > 0.55 ? "#141414" : "#ffffff" };
+  }
+  function matchBoxField(L) {
+    var w = field("Recolour");
+    var row = el("div", "color"); row.style.cssText = "display:flex;gap:6px;align-items:stretch";
+    var bMatch = el("button", "btn"); bMatch.type = "button"; bMatch.textContent = "🎨 Match to box"; bMatch.title = "Recolour this sticker to a shade of the box, with contrasting text"; bMatch.style.cssText = "flex:2;font-size:11px;padding:7px 4px";
+    bMatch.addEventListener("click", function () { var k = matchBoxColors(); L.bg = k.bg; L.ink = k.ink; rerender(); record(); renderInspector(); announce("Sticker matched to the box"); });
+    var bReset = el("button", "btn"); bReset.type = "button"; bReset.textContent = "Reset"; bReset.title = "Back to the sticker's original colours"; bReset.style.cssText = "flex:1;font-size:11px;padding:7px 4px";
+    bReset.addEventListener("click", function () { delete L.bg; delete L.ink; rerender(); record(); renderInspector(); announce("Sticker colours reset"); });
+    row.append(bMatch, bReset); w.f.appendChild(row);
+    var note = el("div", "grp-note");
+    note.textContent = (L.bg || L.ink) ? "Custom colours on — tweak Sticker bg / Ink below, or Reset." : "Match the box, or set Sticker bg / Ink yourself below.";
+    w.f.appendChild(note);
+    return w.f;
+  }
+
   /* ---------------- tool: templates ---------------- */
   var lastTplSnippet = "";
   var editingTplId = null;                             // admin: which existing template the authoring group is updating (persists across tool switches)
@@ -1340,6 +1785,19 @@
       lastTplSnippet = templateSnippet(res);
       try { navigator.clipboard.writeText(lastTplSnippet); } catch (e) {}
       registerTemplateLive(res.entry);
+      // Layer 2 (design persistence): also persist to the Supabase working layer when the
+      // backend is on. No-op (resolves null) when disabled -> the snippet/bundle path is
+      // unchanged. The render path still runs cleanDoc/normalize, so a DB row is no more
+      // trusted than a gift token. See docs/DESIGN_PERSISTENCE.md.
+      if (window.GIIIFTDesignStore && GIIIFTDesignStore.enabled) {
+        GIIIFTDesignStore.save({
+          id: res.id, kind: "template", name: res.entry.name,
+          cat: tplCat({ id: res.id, cat: res.entry.cat }),
+          data: { doc: JSON.parse(res.snap), motif: res.entry.motif || "" },
+          meta: { desc: res.entry.desc || "" }, status: "published",
+        }).then(function (saved) { if (saved) toast('"' + res.entry.name + '" saved to your library'); })
+          .catch(function (e) { toast("Library save failed: " + ((e && e.message) || e), true); });
+      }
       editingTplId = res.id;                             // stay in update-mode for this id
       toast('Template "' + res.entry.name + '" ' + (existed ? "updated" : "saved") + " — snippet copied");
       renderInspector();
@@ -1364,7 +1822,21 @@
     if (!window.GIIIFTBox || !GIIIFTBox.render) return;
     try { var holder = el("div", "tpl-box"); prev.appendChild(holder); GIIIFTBox.render(holder, docFactory(), { mode: "view", size: "82px", burst: false }); } catch (e) {}
   }
+  var dbDesignsLoaded = false;   // session-once: merge Supabase design_assets into the gallery on first Templates open (no-op when the backend is off)
+  function ensureDbDesigns() {
+    if (dbDesignsLoaded) return;
+    if (!(window.GIIIFTDesignStore && GIIIFTDesignStore.enabled)) { dbDesignsLoaded = true; return; }
+    dbDesignsLoaded = true;      // set BEFORE the async work so the renderInspector() below (which re-enters toolTemplates) can't relaunch it
+    Promise.all([GIIIFTDesignStore.list("template"), GIIIFTDesignStore.list("panel")]).then(function (r) {
+      var rows = (r[0] || []).map(GIIIFTDesignStore.toTemplateEntry).filter(Boolean);
+      var merged = GIIIFTDesignStore.merge(TEMPLATES, rows);
+      TEMPLATES.length = 0; Array.prototype.push.apply(TEMPLATES, merged);   // mutate in place — closures hold the TEMPLATES ref
+      GIIIFTDesignStore.registerPanels(r[1] || []);
+      if (activeTool === "templates" || activeTool === "s-start") renderInspector();   // refresh the gallery once the DB designs are in
+    }).catch(function () {});
+  }
   function toolTemplates(body) {
+    ensureDbDesigns();
     if (ADMIN) body.appendChild(templateAuthoringGroup());
     var g = group(null, "Start blank, pick a gradient base, or choose a design below.");
     function goBuild() { setTool(simpleMode ? "s-add" : "layers"); }   // after starting, land on Add so the next step is obvious
@@ -1550,6 +2022,17 @@
     });
     gc.appendChild(cgrid); body.appendChild(gc);
 
+    var gp = group("Photo collage", "A grid of photo frames, dropped in as one group. Tap a frame to add a photo.");
+    var pgrid = el("div", "addgrid");
+    PHOTO_COLLAGES.forEach(function (c) {
+      var b = el("button", "addcell");
+      b.innerHTML = '<span class="addcell-ic" aria-hidden="true">' + c.ic + '</span><span class="addcell-nm">' + c.name + "</span>";
+      b.setAttribute("aria-label", "Add the " + c.name + " photo collage as a group");
+      b.addEventListener("click", function () { addCollage(c.id); });
+      pgrid.appendChild(b);
+    });
+    gp.appendChild(pgrid); body.appendChild(gp);
+
     var g2 = group("Stack", "Topmost is in front. Click to edit.");
     var L = faceLayers();
     if (!L.length) { g2.appendChild(emptyState("▤", "No elements yet", "Add text, a label or a sticker to this face.")); }
@@ -1663,7 +2146,7 @@
       c.addEventListener("click", function () { armPlace("decal:" + id); });
       return c;
     });
-    var groups = { web3: "Web3", game: "Game / TCG", street: "Streetwear", industrial: "Industrial", label: "Labels" };
+    var groups = { web3: "Web3", game: "Game / TCG", street: "Streetwear", industrial: "Industrial", label: "Labels", punk: "Punk / Bootleg", geo: "Geometric", mono: "Mono / Editorial", archive: "Archive / Spec", cute: "Cute / Kawaii", riso: "Riso / Print", retro: "Retro / Vintage" };
     Object.keys(groups).forEach(function (grp) {
       var ids = Object.keys(all).filter(function (k) { return all[k].group === grp; });
       if (!ids.length) return;
@@ -1697,6 +2180,16 @@
       lastSnippet = panelSnippet(res, "custom");
       try { navigator.clipboard.writeText(lastSnippet); } catch (e) {}
       registerPanelLive(res.id, res.entry, "custom");
+      // Layer 2 (design persistence): persist the panel to the Supabase working layer
+      // when the backend is on; no-op (resolves null) + bundle fallback when off.
+      if (window.GIIIFTDesignStore && GIIIFTDesignStore.enabled) {
+        GIIIFTDesignStore.save({
+          id: res.id, kind: "panel", name: res.name || res.id, cat: res.group,
+          data: { svg: res.entry.svg, group: res.group, fields: res.entry.fields, fonts: res.entry.fonts, family: res.entry.family },
+          status: "published",
+        }).then(function (saved) { if (saved) toast('"' + (res.name || res.id) + '" saved to your library'); })
+          .catch(function (e) { toast("Library save failed: " + ((e && e.message) || e), true); });
+      }
       panelFamily = null;
       toast('Saved "' + res.id + '" — it is in the Session panels set below' + (res.skipped ? " · " + res.skipped + " layer(s) skipped" : ""));
       renderInspector();
@@ -1723,7 +2216,7 @@
     var thumb = el("div", "pthumb"); thumb.innerHTML = p ? GBX.panelSVG(id, doc.faces[activeFace].panelText, doc.faces[activeFace].panelScale) : '<span class="none">none</span>';
     var meta = el("div", "pmeta"); var name = el("div", "pname"); name.textContent = p ? p.name : ("No panel on the " + activeFace + " face");
     var btns = el("div", "pbtns");
-    if (p) { var clr = el("button", "pclear"); clr.textContent = "Clear"; clr.addEventListener("click", clearPanel); btns.appendChild(clr); }
+    if (p) { var brk = el("button", "btn"); brk.textContent = "✂ Break into layers"; brk.title = "Decompose this panel into editable layers — an art piece + each text field"; brk.style.cssText = "margin-right:6px;font-size:11px"; brk.addEventListener("click", explodePanel); btns.appendChild(brk); var clr = el("button", "pclear"); clr.textContent = "Clear"; clr.addEventListener("click", clearPanel); btns.appendChild(clr); }
     meta.append(name, btns); row.append(thumb, meta); g.appendChild(row); body.appendChild(g);
     if (p && p.fields && p.fields.length) {
       var gt = group("Panel text", "Type your own wording — it keeps the panel's style.");
@@ -2016,7 +2509,7 @@
     if (t.closest(".gbx-rot")) return beginGesture(e, "elrotate");
     if (t.closest(".gbx-rs")) return beginGesture(e, "elresize");
     if (orbiting()) return beginGesture(e, "orbit");          // safe-rotate override
-    var ln = t.closest("[data-li]");
+    var ln = pickLayerAt(e.clientX, e.clientY, t);            // visual hit-test: the layer you SEE, not a covering text box
     if (ln) {
       if (e.shiftKey && ln.dataset.face === activeFace) {     // shift-click: toggle into / out of the selection, no drag
         selectLayer(activeFace, +ln.dataset.li, true);
@@ -2336,14 +2829,60 @@
     }
     return t;
   }
+  // VISUAL hit-test: pick the layer you can actually SEE at the cursor, not just the topmost whose
+  // bounding box covers it. A text layer's box is usually bigger than its glyphs, so clicking the empty
+  // part of it must fall through to the layer underneath. Uses elementsFromPoint (full z-stack incl.
+  // covered layers) + a glyph-rect test for text; falls back to the plain closest target (side faces).
+  function isTextLayerEl(n) { return !!(n && n.classList && (n.classList.contains("gbx-text") || n.classList.contains("gbx-graffiti"))); }
+  function pointOnTextInk(n, x, y) {
+    try {
+      var rng = document.createRange(); rng.selectNodeContents(n);
+      var rs = rng.getClientRects(); if (!rs.length) return true;          // empty text → keep it grabbable by its box
+      var PAD = 4;                                                          // a little forgiveness around the glyphs
+      for (var i = 0; i < rs.length; i++) { var r = rs[i]; if (r.width && r.height && x >= r.left - PAD && x <= r.right + PAD && y >= r.top - PAD && y <= r.bottom + PAD) return true; }
+      return false;                                                        // inside the box but off the actual text → not a hit
+    } catch (e) { return true; }
+  }
+  function pickLayerAt(x, y, fallback) {
+    var els; try { els = document.elementsFromPoint(x, y); } catch (e) { els = []; }
+    var seen = {}, ordered = [];
+    for (var i = 0; i < els.length; i++) {
+      var n = els[i].closest && els[i].closest("[data-li]"); if (!n) continue;
+      var key = n.dataset.face + "|" + n.dataset.li; if (seen[key]) continue; seen[key] = 1;
+      ordered.push(n);
+    }
+    if (!ordered.length) return (fallback && fallback.closest) ? fallback.closest("[data-li]") : null;
+    // LOCK to the face you actually clicked. elementsFromPoint also returns layers on OTHER (occluded)
+    // faces behind the box, so falling through a text box must NOT punch through to a layer on another
+    // face — only fall through to layers on this same face.
+    var face = ordered[0].dataset.face;
+    // BUT elementsFromPoint can't be trusted to order the front face first when the active face is
+    // SQUARED UP to the camera: its opposite face sits exactly behind it (coplanar in screen space) and
+    // the browser tie-breaks by DOM order, so the opposite (DOM-earlier) face is returned first — which
+    // would grab e.g. a TOP-face layer when you click the BOTTOM you're looking at, spinning the box.
+    // When squared up, the face you see IS the active face: lock to it if it has a candidate here.
+    if (faceIsSquaredUp(activeFace) && ordered.some(function (n) { return n.dataset.face === activeFace; })) face = activeFace;
+    var onFace = ordered.filter(function (m) { return m.dataset.face === face; });
+    for (var j = 0; j < onFace.length; j++) {
+      var m = onFace[j];
+      if (isTextLayerEl(m) && !pointOnTextInk(m, x, y)) continue;          // empty area of a text box → fall through (same face only)
+      return m;
+    }
+    return onFace[0] || null;                                             // only empty text boxes on this face → keep its top so it stays grabbable (never an opposite-face layer)
+  }
   // the real element under a screen point via the browser's 3D-aware hit test: a layer on the active
   // face (→ drag-move), else any face surface (→ tap-select / drag-rotate), else null (→ orbit).
   function faceOrLayerFromPoint(x, y) {
     var els = document.elementsFromPoint(x, y);
+    var squared = faceIsSquaredUp(activeFace);   // see pickLayerAt: when squared up, the coplanar opposite face is returned first; ignore it so empty-area clicks select the face you see, not its opposite
     for (var i = 0; i < els.length; i++) {
       var e = els[i]; if (!e.closest) continue;
-      var li = e.closest("[data-li]"); if (li && li.dataset.face === activeFace) return li;
-      var fc = e.closest(".gbx-face"); if (fc) return fc;
+      var li = e.closest("[data-li]");
+      if (li && li.dataset.face === activeFace) return li;
+      if (li && squared && li.dataset.face !== activeFace) continue;       // skip the opposite face's layers
+      var fc = e.closest(".gbx-face");
+      if (fc && squared && fc.dataset.pos !== activeFace) continue;        // ...and the opposite face itself
+      if (fc) return fc;
     }
     return null;
   }
@@ -2573,6 +3112,7 @@
       })(e.clientX, e.clientY) });
     }
     if (f.panel) entries2.push({ label: "Edit panel wording", icon: "▦", fn: function () { setTool("panels"); } });
+    if (f.panel) entries2.push({ label: "Break into layers", icon: "✂", fn: explodePanel });
     entries2.push({ label: "Face colour & pattern", icon: "▤", fn: function () { setTool("faces"); } });
     entries2.push({ label: "Add an element…", icon: "✚", fn: function () { setTool("layers"); } });
     openCtxMenu(e.clientX, e.clientY, entries2);
@@ -2692,11 +3232,22 @@
       var meta = e.metaKey || e.ctrlKey;
       if (meta && (e.key === "z" || e.key === "Z")) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (meta && (e.key === "y" || e.key === "Y")) { e.preventDefault(); redo(); return; }
+      // z-order: ⌘/⌃ + ] forward · [ back — works whenever a layer is selected, regardless of focus
+      // (also preventDefault'd to stop the browser's ⌘[ / ⌘] history nav). Reorder beats typing brackets.
+      if (meta && sel && (e.code === "BracketRight" || e.key === "]" || e.key === "}")) { e.preventDefault(); if (e.shiftKey) { moveSelEnd(1); announce("Brought to front"); } else { moveSel(1); announce("Brought forward"); } return; }
+      if (meta && sel && (e.code === "BracketLeft" || e.key === "[" || e.key === "{")) { e.preventDefault(); if (e.shiftKey) { moveSelEnd(-1); announce("Sent to back"); } else { moveSel(-1); announce("Sent back"); } return; }
       if (editing) return;
       if (e.code === "Space" && (a === stage || a === document.body)) { if (!spaceDown) { spaceDown = true; setOrbitVisual(); } e.preventDefault(); return; }
       if (e.key === "Escape" && placeType) { clearPlaceMode(); announce("Placement cancelled"); return; }
       if (meta && (e.key === "d" || e.key === "D")) { e.preventDefault(); if (sel) dupSel(); return; }
       if (meta && (e.key === "g" || e.key === "G")) { e.preventDefault(); if (e.shiftKey) ungroupSel(); else groupSel(); return; }
+      if (meta && e.shiftKey && e.code === "KeyL") { e.preventDefault(); if (sel) toggleLockSel(); return; }   // ⌘⇧L lock/unlock the selection
+      if (e.key === "Tab" && (a === stage || a === document.body) && faceLayers().length) {                   // Tab / ⇧Tab cycle the layer selection on this face
+        e.preventDefault(); var FLt = faceLayers(), nt = FLt.length, ct = sel ? sel.li : (e.shiftKey ? 0 : -1);
+        var nx = e.shiftKey ? (ct - 1 + nt) % nt : (ct + 1) % nt;
+        selectLayer(activeFace, nx); if (stage && stage.focus) stage.focus();
+        announce("Layer " + (nx + 1) + " of " + nt); return;
+      }
       if (meta && e.altKey && e.code === "KeyC") { if (sel) { e.preventDefault(); copyStyle(); } return; }       // format painter (⌥⌘C) — checked before plain copy; ⌥ remaps e.key on macOS so match on code
       if (meta && e.altKey && e.code === "KeyV") { if (sel) { e.preventDefault(); pasteStyle(); } return; }
       if (meta && (e.key === "c" || e.key === "C")) { if (sel) { e.preventDefault(); copySel(); } return; }     // copy selection (else let the browser copy text)

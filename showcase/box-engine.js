@@ -321,6 +321,8 @@
       case "decal":
         base.id = (typeof e.id === "string" && STICKERS[e.id]) ? e.id : (Object.keys(STICKERS)[0] || "");
         base.w = num(e.w, 0.34, 0.05, 1); base.h = num(e.h, 0.34, 0.05, 1);
+        if (e.bg != null) base.bg = hex(e.bg, palette.c1);     // optional recolour: sticker background (see --gbx-deco-bg)
+        if (e.ink != null) base.ink = hex(e.ink, palette.accent); // optional recolour: sticker ink / text (see --gbx-deco-ink)
         break;
       case "barcode": base.color = hex(e.color, palette.accent); base.w = num(e.w, 0.5, 0.1, 1); break;
       case "seal": case "postmark": base.value = str(e.value, 40); base.color = hex(e.color, palette.accent); base.size = num(e.size, 0.22, 0.08, 0.5); break;
@@ -421,6 +423,19 @@
     if (f.selfDestruct) out.selfDestruct = { type: "defuse", attempts: num(f.selfDestruct.attempts, 3, 1, 9), timerMs: num(f.selfDestruct.timerMs, 15000, 3000, 120000) };
     return out;
   }
+  // optional "screensaver" mode: a roaming bouncing logo (the DVD-screensaver homage).
+  // null unless an explicitly known kind; additive + clamped so a stray/hostile value drops.
+  function normScreensaver(s) {
+    if (!s || typeof s !== "object" || s.kind !== "dvd") return null;
+    return {
+      kind: "dvd",
+      color: hex(s.color, "#ff4fa3"),
+      speed: num(s.speed, 0.16, 0.04, 0.6),   // face-fractions per second
+      cross: num(s.cross, 0.3, 0, 1),          // chance an L/R edge-hit slips onto the next side face
+      flash: s.flash !== false,                // perfect-corner hit -> box flashes white + logo recolors
+      perFace: !!s.perFace                     // one bouncing logo on EVERY face (vs a single roaming logo)
+    };
+  }
   function normalize(doc) {
     doc = doc || {};
     var palette = normPalette(doc.palette);
@@ -434,7 +449,8 @@
       faces: faces,
       features: normFeatures(doc.features),
       items: Array.isArray(doc.items) ? doc.items.slice(0, 24) : [],
-      meta: { brand: str(doc.meta && doc.meta.brand, 40), serial: str(doc.meta && doc.meta.serial, 16) }
+      meta: { brand: str(doc.meta && doc.meta.brand, 40), serial: str(doc.meta && doc.meta.serial, 16) },
+      screensaver: normScreensaver(doc.screensaver)
     };
   }
 
@@ -616,6 +632,9 @@
     ".gbx-box.gbx-opened .gbx-anim-rise{animation:gbx-in-rise .6s cubic-bezier(.2,.8,.25,1) both}",
     ".gbx-box.gbx-opened .gbx-anim-spin{animation:gbx-in-spin .7s cubic-bezier(.2,.8,.25,1) both}",
     ".gbx-box.gbx-opened .gbx-anim-float{animation:gbx-in-fade .5s ease both,gbx-fl-float 4s ease-in-out 1s infinite}",
+    ".gbx-dvd{position:absolute;left:0;top:0;will-change:left,top;pointer-events:none;z-index:4;color:#ff4fa3;filter:drop-shadow(0 3px 7px rgba(0,0,0,0.5))}",
+    ".gbx-dvd svg{display:block;width:100%;height:auto}",
+    ".gbx-box.gbx-dvd-flash .gbx-face,.gbx-box.gbx-dvd-flash .gbx-flap{background:#fff!important;border-color:rgba(0,0,0,0.1)!important;transition:background .12s}",
     "@media(prefers-reduced-motion:reduce){.gbx-box,.gbx-flap,.gbx-tape{transition:none}.gbx-a-spin,.gbx-a-breathe,.gbx-a-pulse,.gbx-a-bob,[class*=gbx-anim-]{animation:none}}"
   ].join("");
 
@@ -900,6 +919,8 @@
       case "decal":
         n = document.createElement("div"); n.className = "gbx-decal";
         n.style.width = px(e.w); n.style.height = px(e.h);
+        if (e.bg) n.style.setProperty("--gbx-deco-bg", e.bg);    // recolour vars cascade into the sticker svg (used via style="fill:var(...)")
+        if (e.ink) n.style.setProperty("--gbx-deco-ink", e.ink);
         var ds = STICKERS[e.id];
         if (ds && ds.svg) { n.innerHTML = ds.svg; }
         else { n.style.background = "linear-gradient(135deg," + palette.c1 + "," + palette.c2 + ")"; n.style.borderRadius = "14%"; }
@@ -1077,6 +1098,76 @@
     return burst;
   }
 
+  // The GIIIFT-branded bouncing-logo screensaver (a DVD-screensaver homage). A roaming logo
+  // bounces off a face's walls, occasionally slips through a side edge onto the next face (the
+  // 4 side faces form a ring), and on a perfect corner hit flashes the box white + recolors.
+  // The engine's only rAF-driven continuous animation: it SELF-CANCELS when its element leaves
+  // the DOM (re-render/destroy wipe the container), and is skipped under prefers-reduced-motion.
+  function dvdLogoSVG() {
+    return '<svg viewBox="0 0 200 120" xmlns="http://www.w3.org/2000/svg" fill="currentColor" aria-hidden="true">'
+      + '<text x="107" y="50" text-anchor="middle" transform="skewX(-9)" font-family="Arial Black, Arial, Helvetica, sans-serif" font-weight="900" font-size="50" letter-spacing="-3">GIIIFT</text>'
+      + '<path fill-rule="evenodd" d="M100 60 C150 60 188 68 188 78 C188 88 150 96 100 96 C50 96 12 88 12 78 C12 68 50 60 100 60 Z M100 72 C85 72 76 75 76 78 C76 81 85 84 100 84 C115 84 124 81 124 78 C124 75 115 72 100 72 Z"/>'
+      + '<text x="100" y="115" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="15" letter-spacing="9">GIFT</text>'
+      + '</svg>';
+  }
+  function startScreensaver(box, cfg) {
+    var ring = ["front", "right", "back", "left"];            // the 4 side faces, in wrap order (only these cross)
+    function faceEl(name) { return box.querySelector('.gbx-face[data-pos="' + name + '"]'); }
+    var COLORS = ["#ff4fa3", "#ffd23f", "#36e0c0", "#7c5cff", "#ff7a45", "#41d35a", "#4fa3ff", "#ff4d4d"];
+    var W = 0.32, H = W * 0.6;                                 // logo size as a fraction of a face (svg aspect 200:120)
+    var EPS = 0.055;                                           // how near a corner still counts as a "perfect" hit
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var rnd = Math.random;
+    // one roaming logo. perFace mode spawns one on EVERY face (each its own colour); the 4 side ones can
+    // still cross, so they roam the ring and pile onto whichever face another logo is already on.
+    function spawn(startFace, ci, color) {
+      var host = faceEl(startFace); if (!host) return null;
+      var logo = document.createElement("div"); logo.className = "gbx-dvd"; logo.innerHTML = dvdLogoSVG();
+      logo.style.width = (W * 100) + "%"; logo.style.color = color || COLORS[ci % COLORS.length];
+      host.appendChild(logo);
+      var st = { logo: logo, cur: startFace, ci: ci };
+      if (reduce) { logo.style.left = (50 - W * 50) + "%"; logo.style.top = (50 - H * 50) + "%"; return st; }   // parked
+      st.x = 0.12 + rnd() * (1 - W - 0.24); st.y = 0.12 + rnd() * (1 - H - 0.24);
+      var sp = cfg.speed || 0.16, a = 0.6 + rnd() * 0.5;       // a non-45° diagonal: corners reachable but rare
+      st.vx = sp * (rnd() < 0.5 ? -1 : 1) * Math.cos(a); st.vy = sp * (rnd() < 0.5 ? -1 : 1) * Math.sin(a);
+      return st;
+    }
+    var states = [];
+    if (cfg.perFace) { FACES.forEach(function (f, i) { var st = spawn(f, i); if (st) states.push(st); }); }
+    else { var s0 = spawn("front", 0, cfg.color || COLORS[0]); if (s0) states.push(s0); }
+    if (!states.length || reduce) return;                     // nothing to run / parked under reduced-motion
+
+    function recolorFlash(st) {
+      st.ci = (st.ci + 1) % COLORS.length; st.logo.style.color = COLORS[st.ci];
+      if (cfg.flash !== false) { box.classList.add("gbx-dvd-flash"); setTimeout(function () { box.classList.remove("gbx-dvd-flash"); }, 650); }
+    }
+    function crossSide(st, dir) {                              // dir +1 = exit right edge, -1 = exit left edge
+      var i = ring.indexOf(st.cur); if (i < 0) return false;  // top/bottom don't cross (v1)
+      var nf = ring[(i + (dir > 0 ? 1 : 3)) % 4], nx = faceEl(nf); if (!nx) return false;
+      st.cur = nf; nx.appendChild(st.logo); st.x = dir > 0 ? 0 : (1 - W);   // enter opposite edge, keep y + velocity
+      return true;
+    }
+    function step(st, dt) {
+      st.x += st.vx * dt; st.y += st.vy * dt;
+      var hitX = (st.x <= 0) ? -1 : (st.x >= 1 - W) ? 1 : 0; if (hitX < 0) st.x = 0; else if (hitX > 0) st.x = 1 - W;
+      var hitY = (st.y <= 0) ? -1 : (st.y >= 1 - H) ? 1 : 0; if (hitY < 0) st.y = 0; else if (hitY > 0) st.y = 1 - H;
+      if (hitX || hitY) {
+        var corner = (hitX && (st.y <= EPS || st.y >= 1 - H - EPS)) || (hitY && (st.x <= EPS || st.x >= 1 - W - EPS));
+        if (corner) { st.vx = -st.vx; st.vy = -st.vy; recolorFlash(st); }                          // the payoff
+        else if (hitX && cfg.cross > 0 && rnd() < cfg.cross && crossSide(st, hitX)) { /* slipped onto the next face */ }
+        else { if (hitX) st.vx = -st.vx; if (hitY) st.vy = -st.vy; }                                // ordinary bounce
+      }
+      st.logo.style.left = (st.x * 100) + "%"; st.logo.style.top = (st.y * 100) + "%";
+    }
+    var last = 0;
+    function frame(now) {
+      if (!document.contains(states[0].logo)) return;         // re-render/destroy wiped us -> stop (no leak)
+      var dt = last ? Math.min((now - last) / 1000, 0.05) : 0.016; last = now;
+      for (var i = 0; i < states.length; i++) step(states[i], dt);
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
   function render(container, doc, opts) {
     opts = opts || {};
     injectCss();
@@ -1122,6 +1213,8 @@
 
     scene.appendChild(box);
     container.appendChild(scene);
+
+    if (doc.screensaver && doc.screensaver.kind === "dvd") startScreensaver(box, doc.screensaver);
 
     var opened = false;
     var handle = {

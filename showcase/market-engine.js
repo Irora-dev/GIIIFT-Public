@@ -89,6 +89,10 @@
   // cfg.cardCta (M7 follow-up): one label for every card-level CTA, so a surface whose
   // detail action is "Gift this" doesn't show renderer defaults ("Collect"/"Get it").
   var PICK = null, PICK_LABEL = null, CARD_CTA = null;
+  // M11 dual-mode: MODE voices the CTA, OVER_TOPUP turns over-balance cards into a
+  // dim + "+ Top up" affordance instead of filtering them out (smart filter not
+  // billboard), and SECONDARY is the giver's quiet per-card self-buyer pivot.
+  var MODE = null, OVER_TOPUP = false, SECONDARY = null;
   // M9 2.16: the globals above are "the ACTIVE mount's view"; every mount owns a ctx
   // and re-asserts it at render and interaction time, so two live mounts on one page
   // stop cross-contaminating (the last mount used to hijack every surface's cards).
@@ -97,6 +101,7 @@
     if (!c) return;
     ACTIVE_CTX = c;
     SIG = c.sig; WEIGHTS = c.weights; PICK = c.pick; PICK_LABEL = c.pickLabel; CARD_CTA = c.cardCta;
+    MODE = c.mode || null; OVER_TOPUP = !!c.overTopup; SECONDARY = c.secondary || null;
   }
   function score(i, sig, w) {
     sig = sig || SIG || {}; w = w || WEIGHTS;
@@ -131,6 +136,7 @@
       }
     }
     if (q.types && q.types.length) out = out.filter(function (i) { return q.types.indexOf(i.type) >= 0; });
+    if (q.tags && q.tags.length) out = out.filter(function (i) { return q.tags.some(function (t) { return (i.tags || []).indexOf(t) >= 0; }); });
     if (q.maxUsd != null) out = out.filter(function (i) { return i.price.usd <= q.maxUsd; });
     if (q.vertical) out = out.filter(function (i) { return !i.vertical || i.vertical === q.vertical; });
     if (q.search) { var s = String(q.search).toLowerCase(); out = out.filter(function (i) { return (i.title + " " + i.brand + " " + i.subtitle + " " + i.tags.join(" ")).toLowerCase().indexOf(s) >= 0; }); }
@@ -280,6 +286,31 @@
     card.setAttribute("data-aspect", item.media[0].aspect);
     if (CARD_CTA) [].forEach.call(card.querySelectorAll(".mk-get"), function (b) { b.textContent = CARD_CTA; });
     var cardCtx = ACTIVE_CTX;   // M9 2.16: the mount that built this card owns its clicks
+    // M11 spend mode: aspirational items (over balance) stay visible but dim, with a
+    // "+ Top up" micro-action — a smart filter, never a lockout. priceFit already
+    // boosts in-balance items in rank; this is only the over-balance card treatment.
+    if (OVER_TOPUP && SIG && SIG.balanceUsd != null && item.price.usd > SIG.balanceUsd) {
+      card.classList.add("mk-over");
+      var foot0 = card.querySelector(".mk-foot");
+      if (foot0 && !foot0.querySelector(".mk-topup")) {
+        var gap = item.price.usd - SIG.balanceUsd;
+        var tu = el("button", "mk-topup", "+ Top up " + money(gap)); tu.type = "button";
+        tu.title = "Add " + money(gap) + " to reach this";
+        tu.addEventListener("click", function (e) { e.stopPropagation(); activateCtx(cardCtx); track("market_topup_intent", { id: item.id, gap: Math.round(gap) }); openDetail(item); });
+        foot0.appendChild(tu);
+      }
+    }
+    // M11 gift mode: a quiet per-card self-buyer pivot ("Want this for yourself?"),
+    // secondary to the gift CTA — present, never buried, never primary.
+    if (SECONDARY) {
+      var body0 = card.querySelector(".mk-body");
+      if (body0 && !body0.querySelector(".mk-2nd")) {
+        var secItem = item, secAct = SECONDARY;
+        var s2 = el("button", "mk-2nd", esc(secAct.label || "Want it for yourself?")); s2.type = "button";
+        s2.addEventListener("click", function (e) { e.stopPropagation(); try { secAct.onAction(secItem); } catch (err) {} });
+        body0.appendChild(s2);
+      }
+    }
     card.addEventListener("click", function () { activateCtx(cardCtx); track("market_item_view", { id: item.id }); affinity.bump(item.type, item.brand, 1); openDetail(item); });
     var vis = card.querySelector(".mk-vis");
     if (vis && !vis.querySelector(".mk-heart")) {   // wishlist heart on every card (§5 save signal)
@@ -293,8 +324,13 @@
   function mediaBox(item) {
     var m = item.media[0], box = el("div", "mk-vis");
     box.style.aspectRatio = aspectRatio(m.aspect);
-    if (m.url) { var img = el("img"); img.loading = "lazy"; img.alt = item.title; img.src = m.url; box.appendChild(img); }
-    else box.appendChild(el("div", "mk-vis-ph", esc((item.brand || item.title || "·").slice(0, 1).toUpperCase())));
+    var initial = esc((item.brand || item.title || "·").slice(0, 1).toUpperCase());
+    if (m.url) {
+      var img = el("img"); img.loading = "lazy"; img.alt = item.title; img.src = m.url;
+      // a broken / offline image degrades to the lettered placeholder, never a broken-image icon
+      img.addEventListener("error", function () { if (img.parentNode) { img.remove(); box.insertBefore(el("div", "mk-vis-ph", initial), box.firstChild); } });
+      box.appendChild(img);
+    } else box.appendChild(el("div", "mk-vis-ph", initial));
     if (item.price.availability === "soldout") box.appendChild(el("span", "mk-flag", "Sold out"));
     else if (item.price.availability === "low") box.appendChild(el("span", "mk-flag low", "Low stock"));
     else if (item.price.availability === "preview") box.appendChild(el("span", "mk-flag", "Preview"));
@@ -340,6 +376,17 @@
       var head = el("div", "mk-shelf-head");
       head.appendChild(el("h2", "mk-shelf-title", esc(shelf.title)));
       if (shelf.note) head.appendChild(el("span", "mk-shelf-note", esc(shelf.note)));
+      // M16: optional per-shelf "Explore more →" → that category's page. The host page
+      // listens for giiift:shelf-more (or sets shelf.more.onClick) and drives the view.
+      if (shelf.more) {
+        var more = el("button", "mk-shelf-more", esc(shelf.more.label || "Explore more →")); more.type = "button";
+        more.addEventListener("click", function () {
+          track("shelf_more", { cat: shelf.more.cat });
+          if (typeof shelf.more.onClick === "function") { try { shelf.more.onClick(shelf); } catch (e) {} }
+          try { doc.dispatchEvent(new CustomEvent("giiift:shelf-more", { detail: { cat: shelf.more.cat, query: shelf.query } })); } catch (e) {}
+        });
+        head.appendChild(more);
+      }
       wrap.appendChild(head);
     }
     if (shelf.kind === "spotlight" || shelf.kind === "hero") wrap.appendChild(renderCard(picked[0]));
@@ -426,6 +473,9 @@
       pick: typeof cfg.onPick === "function" ? cfg.onPick : null,
       pickLabel: cfg.onPickLabel || "Add to gift",
       cardCta: cfg.cardCta || null,
+      mode: cfg.mode || null,
+      overTopup: !!cfg.overBalanceTopup,
+      secondary: (cfg.secondaryAction && typeof cfg.secondaryAction.onAction === "function") ? cfg.secondaryAction : null,
     };
     activateCtx(MCTX);
     loadPricing();
@@ -520,7 +570,22 @@
     }
     track("shop_view", Object.assign({ surface: cfg.key || "shop" }, cfg.attribution || {}));
     loadCatalog(cfg).then(function (items) { ITEMS = prep(items); render(); }).catch(function () { shelvesEl.innerHTML = ""; shelvesEl.appendChild(el("div", "mk-empty", "Couldn't reach the shop. Try again.")); });
-    return { refresh: function () { return loadCatalog(cfg).then(function (i) { ITEMS = prep(i); render(); }); }, items: function () { return ITEMS; } };
+    return {
+      refresh: function () { return loadCatalog(cfg).then(function (i) { ITEMS = prep(i); render(); }); },
+      items: function () { return ITEMS; },
+      // M16: external drivers so a host page can own the search bar / category nav and
+      // turn off the engine's own controls (cfg.search:false etc). setQuery({search,facet}).
+      setQuery: function (o) {
+        o = o || {};
+        if (o.search != null) search.value = o.search;
+        if (Object.prototype.hasOwnProperty.call(o, "facet")) {
+          activeFacet = o.facet || null;
+          if (facetRow) [].forEach.call(facetRow.children, function (x) { x.classList.remove("on"); });
+        }
+        render();
+        return ITEMS;
+      },
+    };
   }
 
   var CSS =
@@ -537,6 +602,7 @@
     ".mk-ctrls{display:flex;gap:10px;flex-wrap:wrap}.mk-search,.mk-sort{padding:10px 14px;border:1px solid var(--gmk-border);border-radius:11px;background:rgba(18,20,26,.6);color:var(--gmk-ink);font:500 13px/1 'Inter',sans-serif}.mk-search{flex:1;min-width:200px}.mk-search:focus,.mk-sort:focus{outline:none;border-color:color-mix(in srgb,var(--gmk-accent) 55%,transparent);box-shadow:0 0 0 2px color-mix(in srgb,var(--gmk-accent) 12%,transparent)}" +
     ".mk-facets{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 6px}.mk-fchip{padding:7px 13px;border:1px solid var(--gmk-border);border-radius:999px;background:transparent;color:var(--gmk-dim);font:600 12px/1 'Inter',sans-serif;cursor:pointer;transition:.2s}.mk-fchip:hover{color:var(--gmk-ink);border-color:rgba(255,255,255,.2)}.mk-fchip.on{color:#07120d;background:var(--gmk-accent);border-color:var(--gmk-accent)}" +
     ".mk-shelf{margin:26px 0}.mk-shelf-head{display:flex;align-items:baseline;gap:10px;margin-bottom:13px}.mk-shelf-title{font:700 17px/1.2 'Space Grotesk',sans-serif;margin:0}.mk-shelf-note{font:500 12px/1 'Inter';color:var(--gmk-dim)}" +
+    ".mk-shelf-more{margin-left:auto;align-self:center;background:none;border:none;color:var(--gmk-accent);font:600 12px/1 'Inter';cursor:pointer;white-space:nowrap;padding:6px 2px;transition:opacity .15s}.mk-shelf-more:hover{opacity:.7}" +
     ".mk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(186px,1fr));gap:15px;align-items:start}.mk-row{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x mandatory}.mk-row .mk-card{flex:0 0 200px;scroll-snap-align:start}" +
     ".mk-shelf-spotlight>.mk-card,.mk-shelf-hero>.mk-card{max-width:none}.mk-shelf-hero .mk-vis{aspect-ratio:16/9!important}" +
     ".mk-card{position:relative;border:1px solid var(--gmk-border);border-radius:15px;overflow:hidden;background:linear-gradient(180deg,rgba(24,26,33,.55),rgba(15,16,21,.66));cursor:pointer;transition:transform .2s,border-color .2s,box-shadow .2s;--tone:var(--gmk-accent)}.mk-card:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--tone) 45%,var(--gmk-border));box-shadow:0 18px 40px -22px rgba(0,0,0,.8),0 0 30px -10px color-mix(in srgb,var(--tone) 30%,transparent)}" +
@@ -547,10 +613,16 @@
     ".mk-get{padding:8px 13px;border-radius:9px;border:1px solid var(--gmk-border);background:#fff;color:#07120d;font:700 12px/1 'Inter';cursor:pointer;transition:.2s}.mk-get:hover{box-shadow:0 0 16px -4px rgba(255,255,255,.4)}.mk-get.big{padding:12px 18px;font-size:14px}.mk-get:disabled{background:transparent;color:var(--gmk-dim);border-color:var(--gmk-border);cursor:default;box-shadow:none}" +
     ".mk-chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.mk-chip{padding:4px 9px;border-radius:7px;font:600 10px/1 'Space Mono',monospace;letter-spacing:.05em;background:color-mix(in srgb,var(--tone,#00FF9D) 14%,transparent);color:color-mix(in srgb,var(--tone,#00FF9D) 85%,#fff);border:1px solid color-mix(in srgb,var(--tone,#00FF9D) 28%,transparent)}" +
     ".mk-crusd{font:500 11px 'Inter';color:var(--gmk-dim)}" +
+    // M11 dual-mode: over-balance dim + top-up affordance, and the quiet self-buyer pivot
+    ".mk-card.mk-over .mk-vis{opacity:.62;transition:opacity .2s}.mk-card.mk-over:hover .mk-vis{opacity:.9}.mk-card.mk-over .mk-price b{color:var(--gmk-dim)}" +
+    ".mk-topup{padding:7px 11px;border-radius:9px;border:1px dashed var(--gmk-border);background:transparent;color:var(--gmk-accent,#00FF9D);font:700 11px/1 'Inter';cursor:pointer;white-space:nowrap;transition:.2s}.mk-topup:hover{border-color:var(--gmk-accent,#00FF9D);background:color-mix(in srgb,var(--gmk-accent,#00FF9D) 12%,transparent)}" +
+    ".mk-2nd{margin-top:8px;padding:0;background:none;border:none;color:var(--gmk-dim);font:600 11px/1 'Inter';text-decoration:underline;text-underline-offset:2px;cursor:pointer;transition:.2s}.mk-2nd:hover{color:var(--gmk-ink,#eafff4)}" +
     ".mk-loading,.mk-empty{padding:60px 20px;text-align:center;color:var(--gmk-dim);font:500 14px 'Inter'}" +
     ".mk-stale{margin:10px 0 0;padding:8px 12px;border:1px solid rgba(255,210,122,.3);border-radius:10px;color:#ffd27a;font:500 11.5px 'Inter';background:rgba(255,210,122,.06)}" +
-    ".mk-ov{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(5,6,8,.6);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);opacity:0;transition:opacity .22s}.mk-ov.on{opacity:1}" +
-    ".mk-detail{width:100%;max-width:560px;max-height:90vh;overflow-y:auto;border:1px solid rgba(255,255,255,.14);border-radius:20px;background:linear-gradient(160deg,rgba(20,24,28,.97),rgba(11,13,15,.98));box-shadow:0 33px 75px -23px rgba(0,0,0,.85)}.mk-detail .mk-vis{border-radius:20px 20px 0 0;max-height:46vh}.mk-detail-body{padding:20px}.mk-detail-title{font:700 22px/1.2 'Space Grotesk';margin:4px 0 8px}.mk-detail-desc{color:var(--gmk-dim);font:500 14px/1.5 'Inter';margin:0 0 14px}.mk-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px}" +
+    // M15: flat-dark scrim (no glassy blur) over a solid sheet — matches the M14/M16 flat shop reskin; shared by the detail sheet AND the cart drawer (.mk-cart).
+    // The modal is appended to <body>, OUTSIDE the .gmk scope where --gmk-* live, so re-declare the engine tokens here — otherwise every var(--gmk-*) in the modal subtree falls back to currentColor (near-white).
+    ".mk-ov{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;background:rgba(5,6,8,.82);opacity:0;transition:opacity .22s;--gmk-accent:#00FF9D;--gmk-ink:#eef0f4;--gmk-dim:#9aa1ad;--gmk-border:rgba(255,255,255,.09)}.mk-ov.on{opacity:1}" +
+    ".mk-detail{width:100%;max-width:560px;max-height:90vh;overflow-y:auto;border:1px solid var(--gmk-border);border-radius:16px;background:#13161b;box-shadow:0 24px 60px -24px rgba(0,0,0,.8)}.mk-detail .mk-vis{border-radius:16px 16px 0 0;max-height:46vh}.mk-detail-body{padding:20px}.mk-detail-title{font:700 22px/1.2 'Space Grotesk';margin:4px 0 8px}.mk-detail-desc{color:var(--gmk-dim);font:500 14px/1.5 'Inter';margin:0 0 14px}.mk-detail-foot{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px}" +
     "@media(prefers-reduced-motion:reduce){.mk-card,.mk-ov,.mk-pulse{transition:none;animation:none}}";
 
   var api = {

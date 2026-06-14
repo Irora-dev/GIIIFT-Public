@@ -10,6 +10,11 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Bowlby+One&family=Caveat:wght@500;600&family=EB+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet" />
   <link rel="icon" type="image/svg+xml" href="/showcase/favicon.svg" />
+  <!-- design persistence (Layer 2): config flag + client seam, before engine-lab.js.
+       supabase-config.js is written on deploy (gitignored); absent locally -> a 404
+       (harmless) -> GIIIFTDesignStore.enabled=false -> bundle stays source of truth. -->
+  <script src="/showcase/supabase-config.js"></script>
+  <script src="/design-store.js"></script>
   <script src="/showcase/box-stickers.js"></script>
   <script src="/showcase/box-panels.js"></script>
   <script src="/showcase/box-engine.js"></script>
