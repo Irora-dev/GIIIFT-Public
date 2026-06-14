@@ -2,9 +2,10 @@
  *
  * Tiny shared client for the /api/intent* edge router. Used by wrap.html (create
  * a link), box.html (/i/<code> claim + waiting room), and me.html (pending
- * approvals). Auth = the Privy access token the SDK keeps in
- * localStorage["privy:token"], sent as `Authorization: Bearer` and verified
- * server-side (JWKS). Login itself rides the existing lazy island:
+ * approvals). Auth = the Privy access token, fetched by the island via
+ * getAccessToken() and exposed on window.giiiftAuth.token (react-auth v3 keeps
+ * it in a cookie, not localStorage), sent as `Authorization: Bearer` and
+ * verified server-side (JWKS). Login itself rides the existing lazy island:
  * auth-nav.js's giiiftStartLogin() loads /giiift-auth.js which exposes
  * window.giiiftLogin / window.giiiftAuth and fires "giiift-auth" events.
  *
@@ -15,7 +16,11 @@
  */
 (function () {
   function token() {
-    try { return localStorage.getItem("privy:token") || ""; } catch (e) { return ""; }
+    // The auth island fetches the Privy access token (getAccessToken) and exposes it
+    // here. We do NOT read localStorage["privy:token"] — that's Privy's OWN JSON-valued
+    // key (reading it as a raw token is wrong; writing to it broke Privy's getter).
+    var a = window.giiiftAuth;
+    return (a && a.token) ? a.token : "";
   }
   function authed() {
     var a = window.giiiftAuth;

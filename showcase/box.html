@@ -594,6 +594,14 @@
       .ri-package { opacity: 1 !important; }
     }
   </style>
+  <style>
+    /* hover language: open CTA + reciprocity links (mirrors hover-kit.css; docs/HOVER_LANGUAGE.md) */
+    #open-cta { transition: transform .15s cubic-bezier(.2, .6, .2, 1); }
+    #open-cta:hover { transform: scale(1.03); }
+    #spend-now, .rv-recip { transition: transform .18s cubic-bezier(.2, .6, .2, 1); }
+    #spend-now:hover, .rv-recip:hover { transform: translateY(-2px); }
+    @media (prefers-reduced-motion: reduce) { #open-cta, #spend-now, .rv-recip { transition: none !important; } #open-cta:hover, #spend-now:hover, .rv-recip:hover { transform: none !important; } }
+  </style>
 </head>
 <body>
   <!-- persistent aurora backdrop (stays after the delivery intro fades) -->
@@ -892,6 +900,10 @@
           // to the template / palette paths.
           cd: (g.cd && typeof g.cd === "object" && !Array.isArray(g.cd)) ? g.cd : null,
           cdk: (typeof d.cdk === "string" && /^[a-z0-9]{4,24}$/i.test(d.cdk)) ? d.cdk : "",
+          // B2B (Item 6): print the recipient's own name (gift.t) on the co-branded
+          // box front. The branding doc is SHARED across recipients (one cdk); the
+          // name rides the per-recipient token, injected as a front layer at render.
+          nb: (d.nb === 1 || d.nb === true) ? 1 : 0,
         },
       };
     }
@@ -1046,6 +1058,22 @@
         try { rawCd = JSON.parse(localStorage.getItem("giiift-doc:" + design.cdk)); } catch (e) { rawCd = null; }
       }
       if (rawCd) customDoc = GIIIFTBoxTemplates.cleanDoc(rawCd);
+    }
+    // B2B name-on-box (Item 6): the co-branded doc is shared across all recipients,
+    // so each person's own name rides their token and lands as a front-face layer here.
+    // The name is the addressee (same source as #to-name / the priority label); expandGift
+    // folds g.t into gift.to. render() re-runs normalize (the security boundary) over the
+    // doc, and the engine paints text via textContent, so the value is sanitized + XSS-safe.
+    if (customDoc && design.nb && customDoc.faces && customDoc.faces.front) {
+      const personName = String(design.labelTo || gift.to || "").replace(/^to:\s*/i, "").trim().slice(0, 28);
+      if (personName) {
+        const pal = customDoc.palette || {};
+        customDoc.faces.front.layers = (customDoc.faces.front.layers || []).concat([{
+          t: "text", value: personName, x: 0.5, y: 0.19, w: 0.86,
+          font: "display", size: 0.07, weight: 700,
+          color: pal.accent || "#ffffff", align: "center",
+        }]);
+      }
     }
     const tplDoc = (!customDoc && design.tp && window.GIIIFTBoxTemplates)
       ? GIIIFTBoxTemplates.doc(design.tp, {
@@ -1237,6 +1265,10 @@
       audio.addEventListener("pause", () => paint(false));
       audio.addEventListener("timeupdate", () => { timeEl.textContent = fmt(audio.currentTime); });
       audio.addEventListener("ended", () => { paint(false); timeEl.textContent = fmt(secs); });
+      // shared handle for the R1 opening ceremony's "play their message" beat —
+      // one Audio object, so the rail card's play state stays in sync with it
+      card._gAudio = audio;
+      card._gSecs = secs;
       card.hidden = false;
     })();
 
@@ -1328,167 +1360,479 @@
     // ---------- open the gift ----------
     const cta = document.getElementById("open-cta");
     const stage = document.getElementById("stage");
-    let opened = false;
 
-    // returning recipient: link already claimed -> point them at the vault
-    if (isClaimed()) cta.textContent = vtxt("viewVaultCta", null, "View in your vault →");
+    // returning recipient: link already claimed -> they can re-live the unboxing
+    // (the claim is idempotent) and the recap's vault action takes them onward
+    if (isClaimed()) cta.textContent = vtxt("reopenCta", null, "Open it again →");
 
-    async function openGift() {
-      if (opened) return; opened = true;
-      engine.open();          // lid opens (interior glow)
-      // assets rise up and float ABOVE the box as it opens…
-      const ai = document.getElementById("above-icons"); if (ai) ai.classList.add("show");
-      // …then the pretty manifest of what's inside slides in below the note
-      setTimeout(() => { const m = document.getElementById("manifest"); if (m) { m.hidden = false; m.classList.add("revealed"); } }, 650);
-      // …and the sender's polaroids pop up pinned beside the box last
-      setTimeout(() => { if (photoScatter && !photoScatter.hidden) photoScatter.classList.add("revealed"); }, 1000);
-      // retail mandate (g.r): the customize card mounts under the manifest. Additive and
-      // dark unless this payload carries one; it can never block or break the claim.
-      if (gift.mandate && gift.mandate.productId && window.giiiftRetailClaimCard) {
-        setTimeout(() => {
-          const m = document.getElementById("manifest");
-          if (m) window.giiiftRetailClaimCard({ productId: gift.mandate.productId, mount: m, from: (gift.from || "").replace(/^from:\s*/i, "").trim() });
-        }, 1200);
-      }
-      // storefront ref (g.sr, marketplace M3) / pick-one list (g.p1, marketplace M6):
-      // the spend shelf — "[sender]'s picks" or "choose ONE of these" — under the
-      // manifest. The module self-loads its deps and never throws into the claim; dark
-      // unless this payload carries a ref. Pick-one wins when both ride the payload.
-      if (gift.shopRef || (gift.pickOne && gift.pickOne.length)) {
-        setTimeout(() => {
-          const m = document.getElementById("manifest");
-          if (!m) return;
-          const s = document.createElement("script"); s.src = "/showcase/market-receive-shelf.js"; s.async = true;
-          s.onload = () => { if (window.giiiftMarketReceiveShelf) window.giiiftMarketReceiveShelf({ mount: m, shopRef: gift.shopRef, pickOne: gift.pickOne, from: (gift.from || "").replace(/^from:\s*/i, "").trim() }); };
-          document.head.appendChild(s);
-        }, 1500);
-      }
-      stage.classList.add("can-drag");   // now that it's open, let them spin it
-      cta.disabled = true;
-      cta.textContent = isClaimed() ? vtxt("openingCta", null, "Opening…") : vtxt("claimingCta", null, "Claiming…");
-      let res = { alreadyClaimed: false };
-      try { res = await claimGift(); }
-      catch (e) { console.error("[GIIIFT] claim failed:", e); }
-      // invitation links: record the open on the intent spine (audit + the sender's record)
-      if (INTENT && INTENT.you_claimed && window.GIIIFTIntent) {
-        window.GIIIFTIntent.opened(INTENT.id);
-        if (window.giiift && window.giiift.track) window.giiift.track("intent_opened", {});
-      }
-      cta.disabled = false;
-      /* public showcase mirror: the demo ends at the reveal — no vault claim,
-         no spend funnel, no reciprocity loop (those live on the real product) */
-      cta.style.display = "none";
-      return;
-      // The received value isn't a dead-end: offer to spend it right away.
-      if (!document.getElementById("spend-now")) {
-        const sp = document.createElement("a");
-        sp.id = "spend-now";
-        sp.href = "/showcase/shop.html";
-        sp.textContent = res.total
-          ? vtxt("spendCta", { amount: "$" + res.total.toLocaleString("en-US") }, `Spend your $${res.total.toLocaleString("en-US")} →`)
-          : vtxt("spendCtaZero", null, "Spend it now →");
-        sp.style.cssText = "display:block;margin-top:10.5px;padding:8px 0;text-align:center;font-family:inherit;font-weight:600;font-size:12px;color:var(--accent-ui,#00FF9D);text-decoration:none;";
-        sp.onmouseenter = () => { sp.style.textDecoration = "underline"; };
-        sp.onmouseleave = () => { sp.style.textDecoration = "none"; };
-        cta.insertAdjacentElement("afterend", sp);
-        renderAfterClaim(sp, res);
-      }
-    }
+    // ===================== the guided unboxing ceremony (receive-flow lane) =====================
+    // Replaces the old parallel reveal (R1 ceremonyMoment + revealLoot + renderAfterClaim)
+    // with a sequenced, uncluttered ritual that gives each beat its own moment:
+    //   inspect → note (writes itself) → photos → unwrap (cards) → recap.
+    // It re-presents the SAME already-validated data the legacy mounts produced (giftMsg,
+    // the shared voice Audio on #voice-note, the d.ph polaroids, the items + GIIIFTAssetVisuals).
+    // Client-only and payload-keyed. Every gate/claim is preserved; reduced-motion or any
+    // failure collapses each animated beat to an instant and the claim still runs at unwrap —
+    // the gift is never trapped.
+    let phase = "idle";   // idle → inspect → note → photos → unwrapping → cards → recap
+    let lastRes = null;
+    let reduceMotion = false;
+    try { reduceMotion = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) {}
+    const senderName = (gift.from || design.from || "").replace(/^from:\s*/i, "").trim() || "a friend";
+    const hasNamedSender = !!senderName && !/^a friend$/i.test(senderName);
+    const trk = (n, p) => { try { if (window.giiift && window.giiift.track) window.giiift.track(n, p || {}); } catch (e) {} };
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const fmtTime = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
 
-    // ---------- post-claim funnel content: trust line, "what it becomes", reciprocity ----------
-    // All three render from the active vertical's config (and degrade to core copy),
-    // so a /tcg pack pitches three affordable cards while a plain gift stays generic.
-    function renderAfterClaim(anchor, res) {
+    (function injectCeremonyCss() {
       const st = document.createElement("style");
       st.textContent =
-        ".rv-trust{margin-top:6px;text-align:center;font-size:8.3px;color:rgba(243,244,242,0.42);letter-spacing:0.02em}" +
-        ".rv-becomes{margin:15px auto 0;max-width:390px;text-align:left}" +
-        ".rv-becomes .bc-title{font-family:var(--font-mono,monospace);font-size:9.8px;letter-spacing:0.18em;text-transform:uppercase;color:var(--accent-ui,#00FF9D);text-align:center}" +
-        ".rv-becomes .bc-note{font-size:8.3px;color:rgba(243,244,242,0.38);text-align:center;margin-top:2.3px}" +
-        ".rv-becomes .bc-row{display:grid;grid-template-columns:repeat(3,1fr);gap:6.8px;margin-top:9px}" +
-        ".rv-item{display:block;text-decoration:none;border:1px solid rgba(255,255,255,0.1);border-radius:9.8px;padding:8.3px 7.5px;background:linear-gradient(180deg,rgba(255,255,255,0.045),rgba(255,255,255,0.012));transition:transform .16s,border-color .2s;text-align:center}" +
-        ".rv-item:hover{transform:translateY(-2px);border-color:rgba(255,255,255,0.24)}" +
-        ".rv-item .ri-e{font-size:18px}" +
-        ".rv-item .ri-t{font-weight:700;font-size:8.6px;color:var(--ink,#f3f4f2);margin-top:4.5px;line-height:1.25}" +
-        ".rv-item .ri-p{font-family:var(--font-mono,monospace);font-size:10.5px;color:var(--accent-ui,#00FF9D);margin-top:3.8px}" +
-        ".rv-recip{display:block;margin-top:12px;padding:8px 0;text-align:center;font-weight:600;font-size:12px;color:rgba(243,244,242,0.6);text-decoration:none}" +
-        ".rv-recip:hover{color:var(--ink,#f3f4f2)}" +
-        "@media (max-width:420px){.rv-becomes .bc-row{grid-template-columns:repeat(2,1fr)}}";
+        ".stage.ceremony .reveal-rail,.stage.ceremony .photo-scatter,.stage.ceremony .above-icons{display:none!important}" +
+        ".stage.inspect .scene.revealed{animation:none!important;transform:scale(var(--insp,1.32)) translateY(var(--insp-y,0px));transition:transform .6s cubic-bezier(.34,1.2,.5,1)}" +
+        ".cta-pulse{animation:cta-pulse 2.4s ease-in-out infinite}" +
+        "@keyframes cta-pulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}" +
+        ".cer-layer{position:absolute;inset:0;z-index:30;pointer-events:none;overflow:hidden}" +
+        ".cer-layer>*{pointer-events:auto}" +
+        ".cer-hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);max-width:90%;font-family:var(--font-mono,monospace);font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:rgba(243,244,242,.5);white-space:nowrap;text-align:center;animation:cer-fade .7s ease both;pointer-events:none}" +
+        ".cer-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,86%);max-height:86%;overflow:auto;background:linear-gradient(180deg,#fdfdf8,#f3f0e6);color:#1a1a1a;border-radius:5px;padding:26px 26px 28px;box-shadow:0 32px 72px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.85);animation:cer-card-in .6s cubic-bezier(.2,.85,.3,1.05) both;font-family:var(--font-serif,Georgia,serif)}" +
+        ".cer-note .cn-pin{position:absolute;top:-10px;left:50%;transform:translateX(-50%);width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8a98,#d4344a 75%);box-shadow:0 3px 7px rgba(0,0,0,.5),inset 0 -2px 2px rgba(0,0,0,.3)}" +
+        ".cer-note .cn-eyebrow{font-family:var(--font-mono,monospace);font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:rgba(0,0,0,.42);text-align:center}" +
+        ".cer-note .cn-text{font-size:18px;line-height:1.55;font-style:italic;margin-top:13px;min-height:1.55em;white-space:pre-wrap;word-break:break-word}" +
+        ".cer-note .cn-caret{display:inline-block;width:2px;height:1.05em;margin-left:2px;background:#1a1a1a;vertical-align:-2px;animation:cer-blink 1s steps(1) infinite}" +
+        ".cer-note .cn-from{margin-top:16px;text-align:right;font-size:14px;color:#4a4a4a;opacity:0;transition:opacity .5s}" +
+        ".cer-note.signed .cn-from{opacity:1}" +
+        ".cer-voice{display:inline-flex;align-items:center;gap:9px;margin-top:16px;padding:8px 16px 8px 8px;border-radius:999px;background:#1a1a1a;color:#fdfdf8;font-family:var(--font-main,system-ui);font-weight:600;font-size:12.5px;cursor:pointer;border:none;opacity:0;transition:opacity .5s}" +
+        ".cer-note.signed .cer-voice{opacity:1}" +
+        ".cer-voice .cv-disc{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent-ui,#00FF9D);color:#04130c;font-size:11px;flex:none}" +
+        ".cer-voice.playing .cv-disc{animation:cer-pulse 1.1s ease-in-out infinite}" +
+        ".cer-voice .cv-time{font-family:var(--font-mono,monospace);font-size:10px;opacity:.55}" +
+        ".cer-pol{position:absolute;background:#fdfdf8;padding:7px 7px 21px;border-radius:2px;box-shadow:0 22px 46px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.7);animation:cer-pop .65s cubic-bezier(.18,.88,.26,1.14) both;width:clamp(94px,14vw,148px)}" +
+        ".cer-pol img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e8e4d8}" +
+        ".cer-pol .cp-pin{position:absolute;top:-7px;left:50%;transform:translateX(-50%);width:13px;height:13px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ff8a98,#d4344a 75%);box-shadow:0 2px 5px rgba(0,0,0,.5)}" +
+        ".cer-slides{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(290px,78%);touch-action:pan-y}" +
+        ".cer-slides .cs-track{position:relative;aspect-ratio:1}" +
+        ".cer-slide{position:absolute;inset:0;background:#fdfdf8;padding:8px 8px 24px;border-radius:2px;box-shadow:0 24px 50px rgba(0,0,0,.6);opacity:0;transform:scale(.92);transition:opacity .35s,transform .35s}" +
+        ".cer-slide.on{opacity:1;transform:scale(1)}" +
+        ".cer-slide img{display:block;width:100%;aspect-ratio:1;object-fit:cover;background:#e8e4d8}" +
+        ".cer-dots{display:flex;gap:7px;justify-content:center;margin-top:14px}" +
+        ".cer-dots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.28);transition:background .2s;cursor:pointer}" +
+        ".cer-dots i.on{background:var(--accent-ui,#00FF9D)}" +
+        ".cer-cards{position:absolute;left:0;right:0;bottom:4%;display:flex;gap:16px;justify-content:center;align-items:flex-end;padding:0 16px 6px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch}" +
+        ".cer-cards::-webkit-scrollbar{display:none}" +
+        ".cer-card{flex:none;display:flex;flex-direction:column;align-items:center;gap:7px;opacity:0}" +
+        ".cer-card.show{animation:cer-beat .82s cubic-bezier(.2,.9,.3,1.06) both}" +
+        ".cer-card.crescendo.show{animation:cer-beat-big .98s cubic-bezier(.2,.9,.3,1.06) both}" +
+        ".cer-card.crescendo .cc-vis{filter:drop-shadow(0 16px 26px rgba(0,0,0,.5)) drop-shadow(0 0 18px var(--accent-ui,#00FF9D))}" +
+        ".cer-card .cc-vis{--av-h:clamp(74px,15vw,116px);filter:drop-shadow(0 16px 26px rgba(0,0,0,.5))}" +
+        ".cer-card .cc-amt{font-family:var(--font-mono,monospace);font-weight:700;font-size:13px;color:var(--ink,#f3f4f2)}" +
+        ".cer-card .cc-name{font-size:10px;color:rgba(243,244,242,.55)}" +
+        ".cer-recap{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(424px,92%);max-height:96%;overflow-y:auto;background:linear-gradient(180deg,rgba(21,25,30,.97),rgba(11,14,17,.98));border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:24px 22px;text-align:center;box-shadow:0 32px 84px rgba(0,0,0,.72);-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);animation:cer-card-in .55s cubic-bezier(.2,.85,.3,1.05) both}" +
+        ".cer-recap .cr-box{width:76px;height:76px;margin:0 auto 8px;border-radius:14px;display:grid;place-items:center;font-size:34px;background:linear-gradient(135deg,var(--pk1,#7c3aed),var(--pk2,#ec4899));box-shadow:0 14px 30px rgba(0,0,0,.5),inset 0 0 0 1px rgba(255,255,255,.18)}" +
+        ".cer-recap .cr-from{font-family:var(--font-mono,monospace);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:rgba(243,244,242,.5)}" +
+        ".cer-recap .cr-from b{color:var(--ink,#f3f4f2)}" +
+        ".cer-recap .cr-title{font-family:var(--font-serif,serif);font-style:italic;font-size:20px;color:var(--ink,#f3f4f2);margin-top:5px}" +
+        ".cer-recap .cr-sub{font-size:11px;color:rgba(243,244,242,.5);margin-top:6px;line-height:1.5}" +
+        ".cer-acts{display:flex;flex-direction:column;gap:9px;margin-top:18px}" +
+        ".cer-act{display:flex;align-items:center;gap:11px;text-align:left;text-decoration:none;border:1px solid rgba(255,255,255,.12);border-radius:13px;padding:12px 14px;background:rgba(255,255,255,.03);transition:border-color .2s,transform .15s;cursor:pointer;font-family:inherit}" +
+        ".cer-act:hover{border-color:rgba(255,255,255,.28);transform:translateY(-1px)}" +
+        ".cer-act.primary{background:var(--accent-ui,#00FF9D);border-color:transparent}" +
+        ".cer-act .ca-e{font-size:18px;flex:none;width:24px;text-align:center}" +
+        ".cer-act .ca-t{font-weight:700;font-size:13px;color:var(--ink,#f3f4f2);display:block}" +
+        ".cer-act .ca-s{font-size:10.5px;color:rgba(243,244,242,.5);display:block;margin-top:1px}" +
+        ".cer-act.primary .ca-t,.cer-act.primary .ca-s,.cer-act.primary .ca-b{color:#04130c}" +
+        ".cer-act .ca-b{margin-left:auto;color:rgba(243,244,242,.4);font-size:15px}" +
+        ".cer-act .ca-m{min-width:0;flex:1}" +
+        /* trust beat: three calm affirmations for the (often newcomer) recipient */
+        ".cr-trust{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:13px}" +
+        ".cr-trust span{font-size:9.5px;font-weight:600;color:rgba(243,244,242,.66);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:999px;padding:4px 9px 4px 7px;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}" +
+        ".cr-trust span::before{content:'\\2713';color:var(--accent-ui,#00FF9D);font-weight:800}" +
+        /* honest ripple line (lineage social proof) — only rendered when a REAL count exists */
+        ".cr-ripple{margin-top:12px;font-size:10.5px;line-height:1.45;color:rgba(243,244,242,.7);display:flex;align-items:center;justify-content:center;gap:8px}" +
+        ".cr-ripple .rip-w{flex:none;width:13px;height:13px;border-radius:50%;border:1.5px solid var(--accent-ui,#00FF9D);animation:rip-pulse 2.4s ease-out infinite}" +
+        "@keyframes rip-pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent-ui,#00FF9D) 34%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}" +
+        /* loop section: a labelled divider so 'what's mine' and 'pass it on' read as two zones */
+        ".cer-glabel{display:flex;align-items:center;gap:9px;margin:16px 2px 2px;font-family:var(--font-mono,monospace);font-size:9.5px;letter-spacing:.2em;text-transform:uppercase;color:rgba(243,244,242,.42)}" +
+        ".cer-glabel::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.16),transparent)}" +
+        ".cer-act.ghost{background:rgba(255,255,255,.025)}" +
+        /* the onward hero — the biggest viral lever, given a glowing accent treatment */
+        ".cer-act.loop-hero{background:linear-gradient(135deg,color-mix(in srgb,var(--accent-ui,#00FF9D) 17%,transparent),color-mix(in srgb,var(--accent-ui,#00FF9D) 5%,transparent));border-color:color-mix(in srgb,var(--accent-ui,#00FF9D) 48%,transparent);box-shadow:0 10px 26px -12px color-mix(in srgb,var(--accent-ui,#00FF9D) 70%,transparent);position:relative;overflow:hidden}" +
+        ".cer-act.loop-hero .ca-t{color:#fff;font-size:13.5px}" +
+        ".cer-act.loop-hero .ca-e{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--accent-ui,#00FF9D) 75%,transparent))}" +
+        ".cer-act.loop-hero .ca-b{color:var(--accent-ui,#00FF9D)}" +
+        ".ca-free{display:inline-block;margin-top:6px;font-size:9px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent-ui,#00FF9D);background:color-mix(in srgb,var(--accent-ui,#00FF9D) 15%,transparent);border-radius:999px;padding:2px 8px}" +
+        ".cer-act.loop-hero::after{content:'';position:absolute;top:0;left:-60%;width:38%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.14),transparent);transform:skewX(-18deg);animation:hero-sheen 5s ease-in-out infinite}" +
+        "@keyframes hero-sheen{0%,74%{left:-60%}90%,100%{left:135%}}" +
+        "@media (prefers-reduced-motion:reduce){.cr-ripple .rip-w{animation:none}.cer-act.loop-hero::after{display:none}}" +
+        ".cer-fade-out{animation:cer-fadeout .4s ease forwards!important}" +
+        "@keyframes cer-fade{from{opacity:0}to{opacity:1}}" +
+        "@keyframes cer-card-in{from{opacity:0;transform:translate(-50%,-46%) scale(.92)}to{opacity:1;transform:translate(-50%,-50%) scale(1)}}" +
+        "@keyframes cer-fadeout{to{opacity:0;transform:translate(-50%,-50%) scale(.94)}}" +
+        "@keyframes cer-pop{from{opacity:0;transform:translateY(26px) scale(.6) rotate(0)}to{opacity:1;transform:translateY(0) scale(1) rotate(var(--rot,-4deg))}}" +
+        "@keyframes cer-scatter{0%{opacity:0;transform:translateY(-130px) scale(.4) rotate(var(--sc-rot,-12deg))}55%{opacity:1}100%{opacity:1;transform:translateY(0) scale(1) rotate(0)}}" +
+        "@keyframes cer-beat{0%{opacity:0;transform:translateY(20px) scale(.55)}60%{opacity:1;transform:translateY(0) scale(1.16)}100%{opacity:1;transform:scale(1)}}" +
+        "@keyframes cer-beat-big{0%{opacity:0;transform:translateY(22px) scale(.5)}55%{opacity:1;transform:translateY(0) scale(1.32)}80%{transform:scale(1.08)}100%{opacity:1;transform:scale(1)}}" +
+        "@keyframes cer-blink{0%,50%{opacity:1}50.01%,100%{opacity:0}}" +
+        "@keyframes cer-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}" +
+        "@media (prefers-reduced-motion:reduce){.cer-note,.cer-pol,.cer-recap,.cer-card,.cer-slide,.cta-pulse{animation:none!important}.cer-card{opacity:1!important}.stage.inspect .scene.revealed{transition:none!important}}";
       document.head.appendChild(st);
+    })();
 
-      let tail = anchor;
+    stage.classList.add("ceremony");
+    const cerLayer = document.createElement("div");
+    cerLayer.className = "cer-layer";
+    stage.appendChild(cerLayer);
+    const clearLayer = () => { cerLayer.innerHTML = ""; };
 
-      // trust microcopy at the money moment ("Vaulted & insured · redeem-to-ship…")
-      const trust = vtxt("trustLine");
-      if (trust) {
-        const t = document.createElement("div");
-        t.className = "rv-trust";
-        t.textContent = trust;
-        tail.insertAdjacentElement("afterend", t);
-        tail = t;
-      }
-
-      // "what your credit becomes": three affordable items, vertical games first
-      const catalog = (window.GIIIFT_CATALOG || []).slice();
-      if (catalog.length) {
-        const budget = res.total > 0 ? res.total : 50;
-        let picks = catalog.filter(it => it.priceUSD <= budget);
-        if (!picks.length) picks = catalog.slice().sort((a, b) => a.priceUSD - b.priceUSD);
-        picks = (V ? V.boostItems(picks) : picks).slice(0, 3);
-        if (picks.length) {
-          const amount = "$" + (res.total > 0 ? res.total.toLocaleString("en-US") : budget);
-          const box = document.createElement("div");
-          box.className = "rv-becomes";
-          const title = document.createElement("div");
-          title.className = "bc-title";
-          title.textContent = vtxt("becomesTitle", { amount }, `Your ${amount} → what it becomes`);
-          box.appendChild(title);
-          const note = vtxt("becomesNote");
-          if (note) { const n = document.createElement("div"); n.className = "bc-note"; n.textContent = note; box.appendChild(n); }
-          const row = document.createElement("div");
-          row.className = "bc-row";
-          picks.forEach(it => {
-            const a = document.createElement("a");
-            a.className = "rv-item";
-            a.href = V ? V.link("/showcase/shop.html") : "/showcase/shop.html";
-            const e = document.createElement("div"); e.className = "ri-e"; e.textContent = it.emoji || "🎁";
-            const t = document.createElement("div"); t.className = "ri-t"; t.textContent = it.title;
-            const p = document.createElement("div"); p.className = "ri-p"; p.textContent = "$" + Math.round(it.priceUSD).toLocaleString("en-US");
-            a.append(e, t, p);
-            row.appendChild(a);
-          });
-          box.appendChild(row);
-          tail.insertAdjacentElement("afterend", box);
-          tail = box;
+    function resolvePhotos() {
+      try {
+        if (photoScatter) {
+          const srcs = Array.from(photoScatter.querySelectorAll(".photo-pol img")).map(im => im.getAttribute("src")).filter(Boolean);
+          if (srcs.length) return srcs.slice(0, 6);
         }
+      } catch (e) {}
+      return [];
+    }
+    function resolveVoice() {
+      const v = document.getElementById("voice-note");
+      return (v && v._gAudio) ? { audio: v._gAudio, secs: v._gSecs || 0 } : null;
+    }
+
+    // ----- Stage A: inspect (pick the gift up; bigger, draggable; NOT opened) -----
+    function enterInspect() {
+      if (phase !== "idle") return;
+      phase = "inspect";
+      stage.classList.add("inspect", "can-drag");   // can-drag normally unlocks post-open; here it's for inspection
+      trk("inspect_started");
+      cta.classList.add("cta-pulse");
+      cta.textContent = vtxt("beginUnboxing", null, "Begin Unboxing →");
+      cta.removeAttribute("disabled");
+      const hint = document.createElement("div");
+      hint.className = "cer-hint";
+      hint.textContent = vtxt("inspectHint", null, "Drag to look it over · Begin Unboxing when you're ready");
+      cerLayer.appendChild(hint);
+      // reaction opt-in BEFORE unboxing ("send your reaction back as you open?")
+      if (hasNamedSender) { try { mountReactionBack(cta, senderName); } catch (e) {} }
+    }
+
+    // ----- Stage B: the note writes itself + offers the voice message -----
+    function typewrite(el, text, done) {
+      if (reduceMotion) { el.textContent = text; if (done) done(); return; }
+      const caret = document.createElement("span"); caret.className = "cn-caret";
+      el.textContent = ""; el.appendChild(caret);
+      let i = 0;
+      const tick = () => {
+        if (phase !== "note") { try { caret.remove(); } catch (e) {} return; }
+        if (i >= text.length) { caret.remove(); if (done) done(); return; }
+        const ch = text[i++];
+        caret.insertAdjacentText("beforebegin", ch);
+        let d = 34 + Math.random() * 44;
+        if (/[,;:]/.test(ch)) d = 200;
+        if (/[.!?]/.test(ch)) d = 360;
+        if (ch === "\n") d = 300;
+        setTimeout(tick, d);
+      };
+      setTimeout(tick, 260);
+    }
+    function mountVoicePill(note, voice) {
+      const pill = document.createElement("button");
+      pill.type = "button"; pill.className = "cer-voice"; pill.setAttribute("data-track", "note-voice-play");
+      pill.innerHTML = '<span class="cv-disc">▶</span><span class="cv-lbl">' + esc(vtxt("playMessage", null, "Play their message")) + '</span><span class="cv-time">' + fmtTime(voice.secs) + '</span>';
+      note.appendChild(pill);
+      const disc = pill.querySelector(".cv-disc"), lbl = pill.querySelector(".cv-lbl");
+      let played = false;
+      const paint = () => {
+        const playing = !voice.audio.paused;
+        pill.classList.toggle("playing", playing);
+        disc.textContent = playing ? "❚❚" : "▶";
+        lbl.textContent = playing ? vtxt("pauseMessage", null, "Pause")
+          : (played ? vtxt("replayMessage", null, "Play it again") : vtxt("playMessage", null, "Play their message"));
+      };
+      pill.addEventListener("click", () => {
+        if (voice.audio.paused) { voice.audio.play().catch(() => {}); if (!played) { played = true; trk("ceremony_voice_played"); } }
+        else voice.audio.pause();
+      });
+      voice.audio.addEventListener("play", paint);
+      voice.audio.addEventListener("pause", paint);
+      voice.audio.addEventListener("ended", paint);
+    }
+    function revealNote() {
+      if (phase !== "inspect") return;
+      phase = "note";
+      try { const rb = document.querySelector(".rx-back"); if (rb) rb.remove(); } catch (e) {}   // the inspect-stage reaction opt-in
+      cta.classList.remove("cta-pulse");
+      cta.style.visibility = "hidden";   // hold the CTA until the note finishes writing
+      trk("note_revealed");
+      clearLayer();
+      const photos = resolvePhotos();
+      const note = document.createElement("div");
+      note.className = "cer-note";
+      note.innerHTML =
+        '<span class="cn-pin"></span>' +
+        '<div class="cn-eyebrow">' + esc(vtxt("noteEyebrow", { from: senderName }, "A note from " + senderName)) + '</div>' +
+        '<div class="cn-text" aria-live="polite"></div>' +
+        '<div class="cn-from">— ' + esc(senderName) + '</div>';
+      cerLayer.appendChild(note);
+      const msg = ((giftMsg || "").trim()) || vtxt("noteFallback", null, "Thinking of you.");
+      const voice = resolveVoice();
+      typewrite(note.querySelector(".cn-text"), msg, () => {
+        note.classList.add("signed");
+        if (voice) mountVoicePill(note, voice);
+        cta.style.visibility = "";
+        cta.textContent = photos.length ? vtxt("seePhotosCta", null, "See their photos →") : vtxt("unwrapCta", null, "Unwrap the Box →");
+      });
+    }
+    function afterNote() {
+      if (phase !== "note") return;
+      const note = cerLayer.querySelector(".cer-note");
+      const photos = resolvePhotos();
+      const go = () => { if (photos.length) revealPhotos(); else doUnwrap(); };
+      if (note && !reduceMotion) { note.classList.add("cer-fade-out"); setTimeout(go, 380); }
+      else { if (note) note.remove(); go(); }
+    }
+
+    // ----- Stage C: the photos (polaroids scatter / mobile swipe slideshow) -----
+    function buildScatter(photos) {
+      const SLOTS = [
+        { l: "3%",  t: "10%", rot: -8 }, { l: "70%", t: "8%",  rot: 7 },
+        { l: "1%",  t: "52%", rot: 5 },  { l: "73%", t: "54%", rot: -6 },
+        { l: "26%", t: "1%",  rot: -3 }, { l: "50%", t: "68%", rot: 4 },
+      ];
+      photos.forEach((src, i) => {
+        const s = SLOTS[i % SLOTS.length];
+        const f = document.createElement("figure");
+        f.className = "cer-pol";
+        f.style.left = s.l; f.style.top = s.t;
+        f.style.setProperty("--rot", s.rot + "deg");
+        f.style.animationDelay = (0.08 + i * 0.13) + "s";
+        f.innerHTML = '<span class="cp-pin"></span>';
+        const img = document.createElement("img"); img.src = src; img.alt = ""; f.appendChild(img);
+        cerLayer.appendChild(f);
+      });
+    }
+    function buildSlides(photos) {
+      const wrap = document.createElement("div"); wrap.className = "cer-slides";
+      const track = document.createElement("div"); track.className = "cs-track";
+      photos.forEach((src, i) => {
+        const sl = document.createElement("figure"); sl.className = "cer-slide" + (i === 0 ? " on" : "");
+        const img = document.createElement("img"); img.src = src; img.alt = ""; sl.appendChild(img);
+        track.appendChild(sl);
+      });
+      wrap.appendChild(track);
+      const dots = document.createElement("div"); dots.className = "cer-dots";
+      photos.forEach((_, i) => { const d = document.createElement("i"); if (i === 0) d.className = "on"; dots.appendChild(d); });
+      wrap.appendChild(dots);
+      cerLayer.appendChild(wrap);
+      let idx = 0;
+      const show = (n) => {
+        idx = (n + photos.length) % photos.length;
+        track.querySelectorAll(".cer-slide").forEach((s, i) => s.classList.toggle("on", i === idx));
+        dots.querySelectorAll("i").forEach((d, i) => d.classList.toggle("on", i === idx));
+      };
+      let sx = null;
+      wrap.addEventListener("pointerdown", (e) => { sx = e.clientX; });
+      wrap.addEventListener("pointerup", (e) => { if (sx == null) return; const dx = e.clientX - sx; if (Math.abs(dx) > 30) show(idx + (dx < 0 ? 1 : -1)); sx = null; });
+      dots.querySelectorAll("i").forEach((d, i) => d.addEventListener("click", () => show(i)));
+    }
+    function revealPhotos() {
+      if (phase !== "note") return;
+      phase = "photos";
+      trk("photos_viewed");
+      clearLayer();
+      const photos = resolvePhotos();
+      if (!photos.length) { doUnwrap(); return; }
+      cta.style.visibility = "";
+      cta.textContent = vtxt("unwrapCta", null, "Unwrap the Box →");
+      // evaluate the layout LIVE (not the load-time snapshot) so a resize/rotate is honoured
+      let narrow = false;
+      try { narrow = !!(window.matchMedia && window.matchMedia("(max-width: 735px)").matches); } catch (e) {}
+      if (narrow) buildSlides(photos); else buildScatter(photos);
+    }
+
+    // ----- Stage D: unwrap (open the box, claim silently, assets scatter into cards) -----
+    // R2 — staged asset moments: each item gets its own beat, ordered so the big-ticket
+    // gift lands LAST (crescendo). Cash sorts by amount; crypto/NFT are the headline → last.
+    function beatValue(it) {
+      const t = String(it.ticker || "").toUpperCase();
+      if (it.retail && it.retail.priceUsd != null) return Number(it.retail.priceUsd) || 0;
+      if (t === "USDC" || t === "USDT" || t === "USD" || t === "EURC" || t === "EUR") return Number(it.amount) || 0;
+      return 1e9; // crypto / NFT — the headline gift, always last (stable sort keeps input order on ties)
+    }
+    function buildAssetCards() {
+      const row = document.createElement("div"); row.className = "cer-cards";
+      const AV = window.GIIIFTAssetVisuals;
+      const list = (items.length ? items.slice() : []).sort((a, b) => beatValue(a) - beatValue(b));
+      const cards = list.map((it, i) => {
+        const card = document.createElement("div"); card.className = "cer-card";
+        if (list.length > 1 && i === list.length - 1) card.classList.add("crescendo"); // the big finish
+        const vis = document.createElement("div"); vis.className = "cc-vis";
+        try {
+          if (AV && AV.build) { vis.appendChild(AV.build(it, { logo: it.ticker ? logoUrl(it.ticker) : null })); }
+          else { vis.appendChild(makeCoin(it, "coin")); }
+        } catch (e) { try { vis.appendChild(makeCoin(it, "coin")); } catch (e2) {} }
+        card.appendChild(vis);
+        const amt = document.createElement("div"); amt.className = "cc-amt";
+        amt.textContent = ((it.amount != null ? String(it.amount) + " " : "") + (it.ticker || "")).trim();
+        const nm = document.createElement("div"); nm.className = "cc-name"; nm.textContent = it.name || "";
+        card.appendChild(amt); card.appendChild(nm);
+        card._vis = vis;
+        row.appendChild(card);
+        return card;
+      });
+      cerLayer.appendChild(row);
+      return cards;
+    }
+    // Reveal each asset as its own beat — one after another, building to the crescendo card —
+    // then resolve so the Continue CTA appears. Reduced-motion / no cards → show all at once
+    // and resolve immediately (the gift is never gated on motion).
+    function revealAssetBeats(cards) {
+      return new Promise((resolve) => {
+        if (!cards || !cards.length) return resolve();
+        if (reduceMotion) { cards.forEach((c) => c.classList.add("show")); return resolve(); }
+        const RHYTHM = 720;
+        cards.forEach((card, i) => {
+          setTimeout(() => {
+            card.classList.add("show");
+            const v = card._vis && card._vis.firstChild;
+            if (v && v.classList) setTimeout(() => v.classList.add("av-shine"), 480);
+          }, i * RHYTHM);
+        });
+        setTimeout(resolve, (cards.length - 1) * RHYTHM + 1150); // after the crescendo pop + a held beat
+      });
+    }
+    async function doUnwrap() {
+      if (phase === "unwrapping" || phase === "cards" || phase === "recap") return;
+      const fromPhase = phase;
+      phase = "unwrapping";
+      const note = cerLayer.querySelector(".cer-note");
+      if (note && fromPhase === "note" && !reduceMotion) { note.classList.add("cer-fade-out"); await new Promise(r => setTimeout(r, 360)); }
+      clearLayer();
+      cta.style.visibility = "hidden";
+      try { engine.open(); } catch (e) {}
+      // settle the box from inspect-scale toward natural size + lift it so the cards sit below
+      try { stage.style.setProperty("--insp", "1.04"); stage.style.setProperty("--insp-y", "-7%"); } catch (e) {}
+      let res = { alreadyClaimed: false, total: 0, count: 0 };
+      try { res = await claimGift(); } catch (e) { console.error("[GIIIFT] claim failed:", e); }
+      lastRes = res;
+      if (INTENT && INTENT.you_claimed && window.GIIIFTIntent) {
+        try { window.GIIIFTIntent.opened(INTENT.id); trk("intent_opened"); } catch (e) {}
+      }
+      const cards = buildAssetCards();
+      phase = "cards";
+      cta.classList.remove("claimed");
+      cta.textContent = vtxt("recapCta", null, "Continue →");
+      // hold Continue until the asset beats finish (the crescendo), so the recipient watches
+      // the reveal; a hard fallback guarantees the CTA never stays hidden.
+      cta.style.visibility = "hidden";
+      let ctaShown = false;
+      const showCta = () => { if (ctaShown) return; ctaShown = true; if (phase === "cards") cta.style.visibility = ""; };
+      revealAssetBeats(cards).then(showCta);
+      setTimeout(showCta, 8000);
+    }
+
+    // ----- Stage E: the recap / highlight card — drives the reciprocity loop -----
+    function mountShelves(host) {
+      // dormant payload shelves: storefront ref (g.sr) / pick-one (g.p1). The module
+      // self-loads its deps and never throws into the claim; dark unless carried.
+      if (gift.shopRef || (gift.pickOne && gift.pickOne.length)) {
+        try {
+          const s = document.createElement("script"); s.src = "/showcase/market-receive-shelf.js"; s.async = true;
+          s.onload = () => { try { if (window.giiiftMarketReceiveShelf) window.giiiftMarketReceiveShelf({ mount: host, shopRef: gift.shopRef, pickOne: gift.pickOne, from: hasNamedSender ? senderName : "" }); } catch (e) {} };
+          document.head.appendChild(s);
+        } catch (e) {}
+      }
+    }
+    function renderRecap() {
+      if (phase === "recap") return;
+      phase = "recap";
+      trk("recap_shown");
+      clearLayer();
+      cta.style.visibility = "hidden";   // the recap card owns the loop actions
+      const res = lastRes || { total: 0 };
+      const recap = document.createElement("div"); recap.className = "cer-recap";
+      recap.style.setProperty("--pk1", design.cardboard || "#7c3aed");
+      recap.style.setProperty("--pk2", design.cardboard2 || design.cardboard || "#ec4899");
+      const brand = String(design.brand || "").trim();
+      // honest lineage social proof: ONLY when a real consented count rides the gift
+      // (gift.rippleReach, set by the ripple lane's feed). Never fabricated → dark today.
+      const rippleN = (gift && typeof gift.rippleReach === "number" && gift.rippleReach > 1 && gift.rippleReach < 1e7) ? Math.floor(gift.rippleReach) : 0;
+      recap.innerHTML =
+        '<div class="cr-box">🎁</div>' +
+        '<div class="cr-from">from <b>' + esc(senderName) + '</b></div>' +
+        '<div class="cr-title">' + esc(brand || vtxt("recapTitle", null, "Your gift is unwrapped")) + '</div>' +
+        '<div class="cr-sub">' + esc(vtxt("recapSub", null, "It's yours to keep — then pass the feeling on.")) + '</div>' +
+        '<div class="cr-trust">' +
+          '<span>' + esc(vtxt("trustOwn", null, "Yours to keep")) + '</span>' +
+          '<span>' + esc(vtxt("trustNoApp", null, "No app, no seed phrase")) + '</span>' +
+          '<span>' + esc(vtxt("trustFree", null, "Free to send")) + '</span>' +
+        '</div>' +
+        (rippleN ? '<div class="cr-ripple"><span class="rip-w"></span><span>' + esc(vtxt("rippleLine", { from: senderName, n: rippleN }, senderName + "'s kindness has reached " + rippleN + " people")) + '</span></div>' : '') +
+        '<div class="cer-acts"></div>';
+      cerLayer.appendChild(recap);
+      const acts = recap.querySelector(".cer-acts");
+
+      const isProduct = !!(gift.mandate && gift.mandate.productId);
+      const hasMoney = (res.total || 0) > 0;
+      const viaCode = /^[A-Za-z0-9_-]{3,20}$/.test(token) ? token : "";
+      const wrapBase = V ? V.link("/showcase/wrap.html") : "/showcase/wrap.html";
+      const wsep = wrapBase.indexOf("?") === -1 ? "?" : "&";
+
+      const addGroup = (label) => {
+        const g = document.createElement("div"); g.className = "cer-glabel";
+        g.innerHTML = '<span>' + esc(label) + '</span>';
+        acts.appendChild(g); return g;
+      };
+      const addAct = (o) => {
+        const a = document.createElement(o.href ? "a" : "button");
+        a.className = "cer-act" + (o.primary ? " primary" : "") + (o.variant ? " " + o.variant : "");
+        if (o.href) a.href = o.href; else a.type = "button";
+        if (o.track) a.setAttribute("data-track", o.track);
+        a.innerHTML = '<span class="ca-e">' + o.emoji + '</span>' +
+          '<span class="ca-m"><span class="ca-t">' + esc(o.title) + '</span>' +
+          (o.sub ? '<span class="ca-s">' + esc(o.sub) + '</span>' : '') +
+          (o.free ? '<span class="ca-free">' + esc(vtxt("freeNote", null, "Sending is free, always")) + '</span>' : '') +
+          '</span><span class="ca-b">→</span>';
+        if (o.onClick) a.addEventListener("click", o.onClick);
+        acts.appendChild(a);
+        return a;
+      };
+
+      // ===== value first: confirm "what's yours" before any ask (research §4) =====
+      const vaultIsValue = !isProduct && !hasMoney;   // a pure collectible: the vault IS the payoff
+      if (isProduct && window.giiiftRetailClaimCard) {
+        const btn = addAct({ emoji: "📦", title: vtxt("redeemCta", null, "Redeem your gift"), sub: vtxt("redeemSub", null, "Pick size & ship it to you"), primary: true, track: "recap-redeem", onClick: () => trk("recap_value", { kind: "redeem" }) });
+        btn.addEventListener("click", () => { try { window.giiiftRetailClaimCard({ productId: gift.mandate.productId, mount: recap, from: hasNamedSender ? senderName : "" }); btn.style.display = "none"; } catch (e) {} });
+      } else if (hasMoney) {
+        const amount = "$" + Math.round(res.total).toLocaleString("en-US");
+        addAct({ emoji: "🛍️", title: vtxt("spendCta", { amount }, "Spend your " + amount), sub: vtxt("spendSub", null, "Turn it into something you'll love"), primary: true, href: V ? V.link("/showcase/shop.html") : "/showcase/shop.html", track: "recap-spend", onClick: () => trk("recap_value", { kind: "spend" }) });
+      } else {
+        addAct({ emoji: "🔐", title: isClaimed() ? vtxt("viewVaultCta", null, "See it in your vault") : vtxt("saveVaultCta", null, "Keep it in your vault"), sub: vtxt("vaultSub", null, "It's safe here anytime"), primary: true, href: "/showcase/", track: "recap-vault", onClick: () => trk("recap_value", { kind: "vault" }) });
       }
 
-      // reciprocity: the highest-leverage loop ("Rip one back for Misty →").
-      // The link carries ?via=<code> so the K lineage survives a device hop:
-      // the reply gift records THIS gift as its parent even on a new browser.
-      const sender = (gift.from || design.from || "").replace(/^from:\s*/i, "").trim();
-      if (sender) {
-        const r = document.createElement("a");
-        r.className = "rv-recip";
-        r.textContent = vtxt("reciprocityCta", { from: sender }, `Send one back to ${sender} →`);
-        const base = V ? V.link("/showcase/wrap.html") : "/showcase/wrap.html";
-        const sep = base.indexOf("?") === -1 ? "?" : "&";
-        const viaCode = /^[A-Za-z0-9_-]{3,20}$/.test(token) ? token : "";
-        r.href = base + sep + "to=" + encodeURIComponent(sender.slice(0, 18))
-          + (res.total > 0 ? "&pack=" + res.total : "")
-          + (viaCode ? "&via=" + encodeURIComponent(viaCode) : "");
-        tail.insertAdjacentElement("afterend", r);
-        tail = r;
-
-        // ---------- reaction back (receive-flow lane) ----------
-        // Let the recipient send the sender a reaction to opening the gift — the
-        // emotional payoff of the loop. V1 = a PHOTO, captured opt-in at the open
-        // moment (never auto-recorded), compressed client-side, stashed locally,
-        // and shared as a same-device demo "reaction link" (/reaction?rx=<key>,
-        // mirrors the giiift-photos:/giiift-av: stash pattern). Automatic delivery
-        // to the sender is backend-gated (see docs/RECEIVE_FLOW.md) — labelled honestly.
-        mountReactionBack(tail, sender);
+      // ===== the loop: onward branching is the real viral lever (research §1) =====
+      // gift-new = the hero (with "free"); send-one-back = the warm secondary, joy-framed.
+      addGroup(vtxt("loopLabel", null, "Keep it going"));
+      const onward = (wrapBase + wsep + (hasMoney ? "pack=" + Math.round(res.total) + "&" : "") + (viaCode ? "via=" + encodeURIComponent(viaCode) : "")).replace(/[?&]$/, "");
+      addAct({ emoji: "✨", title: vtxt("sendNewCta", null, "Gift someone new"), sub: vtxt("sendNewSub", null, "Pass the joy on"), variant: "loop-hero", free: true, href: onward, track: "recap-send-new", onClick: () => trk("recap_onward", { kind: "new" }) });
+      if (hasNamedSender) {
+        const back = wrapBase + wsep + "to=" + encodeURIComponent(senderName.slice(0, 18)) + (hasMoney ? "&pack=" + Math.round(res.total) : "") + (viaCode ? "&via=" + encodeURIComponent(viaCode) : "");
+        addAct({ emoji: "💌", title: vtxt("sendBackCta", { from: senderName }, "Send one back to " + senderName), sub: vtxt("sendBackSub", null, "Send the feeling back"), variant: "ghost", href: back, track: "recap-send-back", onClick: () => trk("recap_onward", { kind: "back" }) });
       }
+
+      // ===== vault as the calm footer (only when it wasn't the value action above) =====
+      if (!vaultIsValue) {
+        addAct({ emoji: "🔐", title: isClaimed() ? vtxt("viewVaultCta", null, "It's in your vault") : vtxt("saveVaultCta", null, "Save to your vault"), sub: vtxt("vaultSub", null, "Safe here anytime"), variant: "ghost", href: "/showcase/", track: "recap-vault", onClick: () => trk("recap_value", { kind: "vault" }) });
+      }
+
+      mountShelves(recap);
+    }
+
+    // ----- the dispatcher: one foot button advances the ceremony; gates stay FIRST -----
+    function primaryAction() {
+      if (phase === "idle") { if (intentGate()) return; if (challengeGate()) return; enterInspect(); return; }
+      if (phase === "inspect") { revealNote(); return; }
+      if (phase === "note") { afterNote(); return; }
+      if (phase === "photos") { doUnwrap(); return; }
+      if (phase === "cards") { renderRecap(); return; }
     }
 
     function mountReactionBack(after, sender) {
@@ -1615,17 +1959,17 @@
           seed: giftKey,                                   // stable puzzle per gift link
           accent: (gift.design && gift.design.accent) || undefined,
           overlay: true,
-          onUnlock: () => { chSolved = true; openGift(); },
+          onUnlock: () => { chSolved = true; enterInspect(); },   // earned the open → start the ceremony
           onClose: () => {},                               // dismissed unsolved: tap again to retry
         });
-      }).catch(() => { chMounting = false; chSolved = true; openGift(); });   // kit failed -> never trap the gift
+      }).catch(() => { chMounting = false; chSolved = true; enterInspect(); });   // kit failed -> never trap the gift
       return true;   // intercept this tap; the gate (or the fallback open) takes over
     }
-    // Invitation links route the tap through the handshake first; the challenge gate (if any)
-    // comes next; everything else opens directly.
-    const tapOpen = () => { if (intentGate()) return; if (challengeGate()) return; openGift(); };
-    cta.addEventListener("click", tapOpen);
-    box.addEventListener("click", tapOpen);
+    // The guided ceremony runs off ONE foot button (primaryAction): the gates stay FIRST
+    // (invitation handshake → challenge "earn the open"), then each press advances a stage.
+    // A tap on the box only enters inspect (idle); afterwards box taps are drags, not advances.
+    cta.addEventListener("click", primaryAction);
+    box.addEventListener("click", () => { if (phase === "idle") primaryAction(); });
 
     // ---------- invitation (intent) flow: claim + waiting room (link-gifting M1) ----------
     // The link carries no funds and no claim right. States:

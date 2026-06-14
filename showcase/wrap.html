@@ -25,6 +25,7 @@
   <script src="/showcase/box-engine.js"></script>
   <script src="/showcase/box-templates.js"></script>
   <script src="/showcase/asset-visuals.js"></script><!-- kind-aware asset shapes: digital card / art frame / booster pack -->
+  <script src="/gift-assets.js"></script><!-- Phase 1: which assets transfer for real on Base + their on-chain identity (mirror: send-gift.ts) -->
   <script src="/showcase/wrap-flow.js"></script><!-- sender-wizard flow engine: steps as modules, order as data (docs/WRAP_FLOW_ENGINE.md) -->
   <script src="/showcase/stage-box.js"></script><!-- the 3D preview as a component: paints/poses/drops via the flow store (spec §2.4) -->
   <script src="/showcase/market-wrap-picker.js"></script><!-- marketplace M6: the "From the shop" fill tab + pick-one composer (lazy engine deps; W5 wire-up) -->
@@ -982,6 +983,12 @@
     .ch-try:hover { background: color-mix(in srgb, var(--accent-ui) 22%, transparent); }
     .ch-try[disabled] { opacity: .5; cursor: default; }
   </style>
+  <style>
+    /* hover language: design-gallery group-zoom (mirrors hover-kit.css; docs/HOVER_LANGUAGE.md) */
+    .pick .pi img { transition: transform .3s cubic-bezier(.2, .6, .2, 1); }
+    .pick:hover .pi img { transform: scale(1.06); }
+    @media (prefers-reduced-motion: reduce) { .pick .pi img { transition: none !important; } .pick:hover .pi img { transform: none !important; } }
+  </style>
 </head>
 <body>
   <div class="studio-grid"></div>
@@ -1431,6 +1438,16 @@
             <p class="fp-sub" id="fp-sub">Email, phone, a link, their wallet, or a social handle. We handle the rest.</p>
             <hr class="fp-divider">
             <div id="fp-send-stage">
+              <!-- order recap, folded onto the send card: the standalone 'order' step was
+                   removed so the box's value sits beside "who's it for" + Pay & send. Hidden
+                   when there's nothing priced to recap. Populated by stepSend. -->
+              <div class="fp-order" id="fp-card-order" hidden>
+                <p class="fp-field-label">In the box</p>
+                <div class="order-lines" id="fp-order-lines"></div>
+                <div class="order-row order-total"><span>Total</span><span id="fp-order-total">$0.00</span></div>
+                <div class="tfield-hint" id="fp-order-note"></div>
+              </div>
+              <hr class="fp-divider" id="fp-order-divider" hidden>
               <p class="fp-field-label">Deliver the gift to</p>
               <!-- ONE channel choice. The old "who can claim it" lock row folded in here:
                    each channel implies its own claim rule (email/phone/wallet = that
@@ -1525,6 +1542,7 @@
       { ticker:'BTC',   name:'Bitcoin',     color:'#F7931A' },
       { ticker:'ETH',   name:'Ethereum',    color:'#627EEA' },
       { ticker:'USDC',  name:'USD Coin',    color:'#2775CA' },
+      { ticker:'EURC',  name:'Euro Coin',    color:'#1A4F9C' },
       { ticker:'USDT',  name:'Tether',      color:'#26A17B' },
       { ticker:'SOL',   name:'Solana',      color:'#14F195' },
       { ticker:'BNB',   name:'BNB',         color:'#F3BA2F' },
@@ -1550,7 +1568,10 @@
       { ticker:'PEPE',  name:'Pepe',        color:'#3D8130' },
       { ticker:'NFT',   name:'NFT / collectible', color:'#B06CF0', glyph:'✦' },
     ];
-    let selectedTicker = ASSETS[0].ticker;
+    // default the deposit to USDC: it's the live on-chain transfer rail, so "$25" wraps as
+    // real, sendable cash. BTC/ETH/etc. are manifest-only (listed, not moved), so defaulting
+    // to ASSETS[0] (BTC) silently routed gifts to a rail that never signs a transfer.
+    let selectedTicker = (ASSETS.find(a => a.ticker === 'USDC') || ASSETS[0]).ticker;
     const contents = [];
 
     // ---------- box design config (starts brown / kraft) ----------
@@ -2530,7 +2551,7 @@
       primary.disabled = true; primary.textContent = vtxt('sealingBtn', null, 'Sealing…'); hint.textContent = '';
       controlCard.classList.add('busy');
       GIIIFTFlow.ctx().emit('flow:seal');       // stage-box: lid closes, pose settles, tape wipes on
-      setTimeout(() => GIIIFTFlow.go('order'), 1700);
+      setTimeout(() => GIIIFTFlow.go('send'), 1700);   // animation-first flow: seal → pickup animation → the card carries order + recipient + pay
     }
 
     // swap between the name / design / note sub-steps inside the editor card
@@ -2871,6 +2892,47 @@
       if (customDoc && !SB) document.getElementById('fp-sub').textContent += ' · custom box opens on this device (demo)';
       const upkg = document.getElementById('dv-pkg-user');
       if (upkg) { upkg.style.setProperty('--pkg1', cfg.cardboard || '#7c3aed'); upkg.style.setProperty('--pkg2', cfg.cardboard2 || cfg.cardboard || '#ec4899'); upkg.style.setProperty('--pkg-accent', cfg.accent || '#fde68a'); }
+      // fold the order recap onto the send card (the standalone 'order' step was removed:
+      // recipient + value + Pay&send now share one card, revealed after the pickup animation).
+      // Mirrors renderOrder's rows; hidden when there's nothing priced to recap.
+      (function renderCardOrder() {
+        const wrap = document.getElementById('fp-card-order');
+        const linesEl = document.getElementById('fp-order-lines');
+        const totalEl = document.getElementById('fp-order-total');
+        const noteEl = document.getElementById('fp-order-note');
+        const divEl = document.getElementById('fp-order-divider');
+        if (!wrap || !linesEl) return;
+        linesEl.innerHTML = '';
+        const row = (label, value, cls, sub) => {
+          const r = document.createElement('div');
+          r.className = 'order-row' + (cls ? ' ' + cls : '');
+          const l = document.createElement('span'); l.textContent = label;
+          if (sub) { const sd = document.createElement('div'); sd.className = 'o-sub'; sd.textContent = sub; l.appendChild(sd); }
+          const v = document.createElement('span'); v.textContent = value;
+          r.appendChild(l); r.appendChild(v); linesEl.appendChild(r);
+        };
+        contents.forEach(it => {
+          if (it.retail && it.retail.priceUsd != null) row(it.retail.title || it.name || 'Picked gift', '$' + (Number(it.retail.priceUsd) || 0).toFixed(2));
+          else row((it.amount + ' ' + it.ticker).trim(), (it.ticker === 'USDC' || it.ticker === 'USDT') ? '$' + (parseFloat(it.amount) || 0).toFixed(2) : '—', '', it.name);
+        });
+        const t = computeTotals();
+        if (t.market) {
+          t.market.adds.forEach(a => row(a.title || 'Shop item', '$' + (Number(a.usd) || 0).toFixed(2), '', 'from the shop'));
+          if (t.market.pickOneIds.length) row('They pick one of ' + t.market.pickOneIds.length, t.market.priced ? '$' + t.market.pickOneFundUsd.toFixed(2) : '—', '', 'your shortlist · their choice');
+        }
+        if (contents.some(c => c.retail) || t.market) row('Marketplace fee', '$' + t.fee.toFixed(2), 'order-fee');
+        if (totalEl) totalEl.textContent = [t.total > 0 ? '$' + t.total.toFixed(2) : (t.nonUsd.length ? '' : '$0.00'), t.nonUsd.join(' + ')].filter(Boolean).join(' + ');
+        if (noteEl) noteEl.textContent = (demoOrder() && t.total > 0) ? 'Demo order — nothing is charged.'
+          : (orderPayable() ? 'One charge when you pay & send. Sending the box is free, always.' : 'Nothing to charge today. Sending is free, always.');
+        const has = contents.length > 0 || t.total > 0 || t.nonUsd.length;
+        wrap.hidden = !has; if (divEl) divEl.hidden = !has;
+        // setMode only re-labels the CTA on a channel switch; the card opens on the default
+        // channel AFTER contents exist, so sync "Pay & send" vs "Send" here too (links keep theirs).
+        const activeBtn = document.querySelector('#fp-seg .on');
+        const activeMode = activeBtn ? activeBtn.dataset.mode : 'email';
+        const sb = document.querySelector('.fp-send');
+        if (sb && activeMode !== 'link' && activeMode !== 'social') sb.textContent = (t.total > 0 ? 'Pay & send →' : 'Send →');
+      })();
       // ---- finalize: build the stage kit, then let the transition engine pick one ----
       // The visual (iris fade, wormhole, …) lives in finalize-transitions.js; here we just
       // expose the shared scene lifecycle as `ctx` and hand it to GIIIFTFinalize.run().
@@ -3158,9 +3220,11 @@
     GIIIFTFlow.register({ key: 'send',   rail: { label: 'Send' },   enter: stepSend });
     GIIIFTFlow.register({ key: 'design-lab', rail: { label: 'Design' }, enter: stepDesignLab, exit: exitDesignLab });
     const FLOW_LAB = (() => { try { return new URLSearchParams(location.search).get('flow') === 'lab'; } catch (e) { return false; } })();
-    const STEPS_CANON = ['name', 'design', 'text', 'challenge', 'fill', 'seal', 'order', 'send'];
+    // animation-first flow: the standalone 'order' step is gone — order recap + recipient
+    // + Pay&send now ride the post-animation send card (stepSend / #fp-card-order).
+    const STEPS_CANON = ['name', 'design', 'text', 'challenge', 'fill', 'seal', 'send'];
     GIIIFTFlow.start({
-      steps: FLOW_LAB ? ['name', 'design-lab', 'text', 'challenge', 'fill', 'seal', 'order', 'send'] : STEPS_CANON,
+      steps: FLOW_LAB ? ['name', 'design-lab', 'text', 'challenge', 'fill', 'seal', 'send'] : STEPS_CANON,
       rail: '#steps',
       initial: 'name',
       runEnter: false,   // boot matches the markup-initial name step (no autofocus on load)
@@ -3238,7 +3302,7 @@
         input.required = m !== 'link';
         if (netWrap) netWrap.hidden = m !== 'social';
         if (m === 'social') input.placeholder = netType === 'discord' ? 'their discord username' : '@their_handle';
-        if (sendBtn) sendBtn.textContent = m === 'link' ? 'Create the link →' : m === 'social' ? 'Create their link →' : 'Send →';
+        if (sendBtn) sendBtn.textContent = m === 'link' ? 'Create the link →' : m === 'social' ? 'Create their link →' : (computeTotals().total > 0 ? 'Pay & send →' : 'Send →');
         if (hint) [].forEach.call(hint.children, function (s) { s.classList.toggle('on', s.dataset.hint === m); });
       }
       seg.addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
@@ -3307,6 +3371,195 @@
         if (sentStage) sentStage.hidden = false;
       }
 
+      // ERC-20 transfer(address,uint256) calldata. Built in-page (deterministic,
+      // no library): selector + 32-byte recipient + 32-byte amount (base units).
+      function erc20Transfer(to, amountUnits) {
+        const addr = String(to).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+        const amt = amountUnits.toString(16).padStart(64, '0');
+        return '0x' + 'a9059cbb' + addr + amt;
+      }
+      // After login the auth island populates the embedded wallet asynchronously;
+      // wait briefly for the send seam before building the transfer.
+      async function waitForWallet(ms) {
+        const t0 = Date.now();
+        while (Date.now() - t0 < (ms || 12000)) {
+          if (typeof window.giiiftSendTransaction === 'function' && window.giiiftWalletAddress) return true;
+          await new Promise(r => setTimeout(r, 300));
+        }
+        return typeof window.giiiftSendTransaction === 'function' && !!window.giiiftWalletAddress;
+      }
+      const senderName = () => (cfg.from || '').replace(/^from:\s*/i, '').trim();
+      const vId = () => (V && V.id() !== 'core') ? V.id() : '';
+      const isRetail = () => !!(lastCompact && lastCompact.r);
+      // personal touches the email renders (recipient name, occasion, the note)
+      const toName = () => cfg.noName ? '' : (cfg.labelTo || '').replace(/^to:\s*/i, '').trim();
+      const giftOcc = () => (typeof giftOccasion !== 'undefined' && giftOccasion) ? String(giftOccasion) : '';
+      const giftNote = () => (cfg.note || '').trim();
+      function showSent(h, sub) {
+        if (sentH) sentH.textContent = h;
+        if (sentSub) sentSub.textContent = sub;
+        if (sendStage) sendStage.hidden = true;
+        if (sentStage) sentStage.hidden = false;
+      }
+
+      // No cash value in the box (pure design / NFT manifest): nothing transfers
+      // on-chain. Provision the recipient + notify exactly as before (no value moves).
+      async function legacyNotify(mode, to, btn) {
+        if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
+        let delivered = false;
+        try {
+          const r = await fetch('/api/send-gift', { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ to, channel: mode, link: finishUrl, from: senderName(), vertical: vId(), retail: isRetail(),
+              toName: toName(), occasion: giftOcc(), note: giftNote() }) });
+          if (r.ok) { const j = await r.json().catch(() => ({})); delivered = !!j.delivered; }
+        } catch (err) {}
+        const label = mode === 'wallet' ? (to.slice(0, 6) + '…' + to.slice(-4)) : to;
+        showSent('On its way to ' + label, mode === 'wallet'
+          ? 'We sent the gift to their wallet. Share this link so they can open it.'
+          : delivered
+            ? 'We created their GIIIFT wallet and ' + (mode === 'phone' ? 'texted' : 'emailed') + ' a link to open it. No app, no seed phrase.'
+            : 'We created their GIIIFT wallet. Share this link so they can open it.');
+      }
+
+      // The real rail (docs/GIFTING_TRANSFER_COMPLIANCE.md §1): the SENDER signs the
+      // transfer(s) to the recipient's wallet from their own embedded wallet (G1); the
+      // server verifies them on-chain before it notifies. Multi-asset (Phase 1): every
+      // SUPPORTED asset in the box transfers for real — held → send; buying (swap/onramp)
+      // is the next phase. USD→USDC, EUR→EURC, BTC→cbBTC, ETH→native (gift-assets.js).
+      // Unsupported tickers stay manifest-only (listed, not moved).
+
+      // ERC-20 balanceOf(address) calldata — the read mirror of erc20Transfer.
+      function balanceOfData(owner) { return '0x70a08231' + String(owner).toLowerCase().replace(/^0x/, '').padStart(64, '0'); }
+
+      // Group box contents into transfer legs by sendable asset (sums in base units, never
+      // floats). Goods/retail ride as USDC credit. anyManifest = a value asset we can't send.
+      function buildSendLegs() {
+        const A = window.GIIIFTGiftAssets;
+        const sums = {};   // canonical ticker -> BigInt base units
+        let anyManifest = false;
+        const addUnits = (ticker, amount) => {
+          const k = A && A.resolve(ticker);
+          if (!k) return false;
+          const u = A.toBaseUnits(String(amount), k);
+          if (u && u > 0n) sums[k] = (sums[k] || 0n) + u;
+          return true;
+        };
+        contents.forEach(it => {
+          if (it.retail && it.retail.priceUsd != null) { addUnits('USDC', Number(it.retail.priceUsd) || 0); return; }
+          if (!addUnits(it.ticker, it.amount) && (Number(it.amount) || 0) > 0) anyManifest = true;   // unsupported token w/ value
+        });
+        const mt = marketTotals();
+        if (mt && mt.goodsUsd > 0) addUnits('USDC', mt.goodsUsd);
+        const legs = Object.keys(sums).filter(k => sums[k] > 0n).map(k => ({ ticker: k, baseUnits: sums[k] }));
+        return { legs, anyManifest };
+      }
+
+      // The sender's balance of a leg's asset on the active chain (null = unreadable →
+      // skip the pre-check, let the wallet surface any shortfall at signing time).
+      async function readBalance(leg, chainId, owner) {
+        const A = window.GIIIFTGiftAssets;
+        let prov = null;
+        try { prov = window.giiiftWalletProvider ? await window.giiiftWalletProvider() : null; } catch (e) {}
+        if (!prov || typeof prov.request !== 'function') return null;
+        try {
+          if (A.isNative(leg.ticker)) return BigInt((await prov.request({ method: 'eth_getBalance', params: [owner, 'latest'] })) || '0x0');
+          const token = A.tokenAddress(leg.ticker, chainId);
+          if (!token) return 0n;
+          const r = await prov.request({ method: 'eth_call', params: [{ to: token, data: balanceOfData(owner) }, 'latest'] });
+          return BigInt((r && r !== '0x') ? r : '0x0');
+        } catch (e) { return null; }
+      }
+
+      let sending = false;
+      async function sendValueGift(mode, to, btn) {
+        if (sending) return;
+        const A = window.GIIIFTGiftAssets;
+        const built = A ? buildSendLegs() : { legs: [], anyManifest: false };
+        if (!built.legs.length) return legacyNotify(mode, to, btn);   // nothing sendable → manifest-only (provision + notify)
+        sending = true;
+        const setBtn = (t, dis) => { if (btn) { btn.textContent = t; btn.disabled = !!dis; } };
+        const fail = (t) => { sending = false; setBtn(t, false); };
+
+        // 1) the sender must be signed in — their own wallet signs every leg (G1)
+        setBtn('Waiting for sign-in…', true);
+        const ok = window.GIIIFTIntent ? await GIIIFTIntent.ensureLogin() : false;
+        if (!ok || !(await waitForWallet())) return fail('Sign in to send →');
+
+        // 2) provision / resolve the recipient wallet (+ G4 screen); server returns the gift chain
+        setBtn('Preparing…', true);
+        let prov;
+        try {
+          const r = await fetch('/api/send-gift', { method: 'POST', headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ action: 'provision', to, channel: mode }) });
+          prov = await r.json().catch(() => ({}));
+          if (!r.ok || !prov.ok || !prov.wallet) throw new Error(prov && prov.error || 'provision');
+        } catch (err) { console.error('[GIIIFT] provision failed', err); return fail('Could not prepare — try again'); }
+        const chainId = Number(prov.chainId);
+        const from = window.giiiftWalletAddress;
+
+        // 3) every leg must exist on this chain AND be covered by the sender's balance
+        //    (held-only for now; the buy path — swap via routing.js / card onramp — is next)
+        for (const leg of built.legs) {
+          if (!A.sendableOn(leg.ticker, chainId)) return fail(A.asset(leg.ticker).sym + ' isn’t available on this network yet');
+        }
+        setBtn('Checking your balance…', true);
+        for (const leg of built.legs) {
+          const bal = await readBalance(leg, chainId, from);
+          if (bal !== null && bal < leg.baseUnits) return fail('Not enough ' + A.asset(leg.ticker).sym + ' — top-up coming soon');
+        }
+
+        // 4) sign + broadcast each leg from the sender's own wallet (G1; no fee on the move, G3)
+        const multi = built.legs.length > 1;
+        setBtn(multi ? 'Confirm each in your wallet…' : 'Confirm in your wallet…', true);
+        const sent = [];
+        for (const leg of built.legs) {
+          const sym = A.asset(leg.ticker).sym;
+          if (multi) setBtn('Confirm ' + sym + ' in your wallet…', true);
+          let txHash;
+          try {
+            const tx = A.isNative(leg.ticker)
+              ? { from, to: prov.wallet, value: '0x' + leg.baseUnits.toString(16) }
+              : { from, to: A.tokenAddress(leg.ticker, chainId), data: erc20Transfer(prov.wallet, leg.baseUnits), value: '0x0' };
+            txHash = await window.giiiftSendTransaction(tx, { chainId });
+          } catch (err) {
+            console.error('[GIIIFT] transfer signature failed', leg.ticker, err);
+            return fail(sent.length ? ('Sent ' + sent.length + ' — ' + sym + ' was declined') : 'Could not send — check funds & try again');
+          }
+          sent.push({ token: A.isNative(leg.ticker) ? 'native' : A.tokenAddress(leg.ticker, chainId), amount: leg.baseUnits.toString(), txHash });
+        }
+        if (window.giiift && window.giiift.track) window.giiift.track('gift_tx_signed', { channel: mode, legs: sent.length });
+
+        // 5) verify every leg on-chain + notify; retry while still mining
+        setBtn('Confirming on-chain…', true);
+        let verified = false, delivered = false;
+        for (let i = 0; i < 8; i++) {
+          let res = {};
+          try {
+            const r = await fetch('/api/send-gift', { method: 'POST', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ action: 'deliver', to, channel: mode, link: finishUrl, from: senderName(),
+                wallet: prov.wallet, legs: sent, vertical: vId(), retail: isRetail(),
+                toName: toName(), occasion: giftOcc(), note: giftNote() }) });
+            res = await r.json().catch(() => ({}));
+          } catch (err) { res = {}; }
+          if (res.verified === true) { verified = true; delivered = !!res.delivered; break; }
+          if (res.verified === false) break;                 // reverted / unverifiable — stop
+          await new Promise(r => setTimeout(r, 3000));        // pending: wait and retry
+        }
+        sending = false;
+        if (window.giiift && window.giiift.track) window.giiift.track('gift_funded', { channel: mode, verified: verified });
+
+        const label = mode === 'wallet' ? (to.slice(0, 6) + '…' + to.slice(-4)) : to;
+        if (verified) {
+          showSent('Sent to ' + label, (delivered
+            ? 'The transfer is on-chain and we ' + (mode === 'phone' ? 'texted' : mode === 'email' ? 'emailed' : 'prepared') + ' a link to open it. '
+            : 'The transfer is on-chain. Share this link so they can open it. ')
+            + 'It lands in their own wallet — no app, no seed phrase.');
+        } else {
+          // broadcast but not confirmed in-window: don't claim delivery; the link still works
+          showSent('Transfer sent', 'Your transfer is broadcasting. Once it confirms we email the link — you can also share it now.');
+        }
+      }
+
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (mode === 'link') { createIntentLink(form.querySelector('.fp-send'), undefined); return; }
@@ -3319,29 +3572,7 @@
         }
         const to = input.value.trim();
         if (!valid(to)) { input.focus(); input.style.borderColor = 'rgba(255,90,120,0.6)'; setTimeout(() => input.style.borderColor = '', 1200); return; }
-        const btn = form.querySelector('.fp-send');
-        if (btn) { btn.disabled = true; btn.textContent = 'Sending…'; }
-        // Server-side delivery (/api/send-gift): provisions the recipient's Privy
-        // embedded wallet from email/phone and emails/texts them the receive link.
-        // Returns { delivered } - false until PRIVY_APP_SECRET + an email/SMS
-        // provider are set, in which case the copy-link fallback below covers it.
-        let delivered = false;
-        try {
-          const r = await fetch('/api/send-gift', { method: 'POST', headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ to, channel: mode, link: finishUrl, from: (cfg.from || '').replace(/^from:\s*/i, '').trim(),
-              vertical: (V && V.id() !== 'core') ? V.id() : '',
-              retail: !!(lastCompact && lastCompact.r) }) });   // a real thing inside re-voices the notify copy
-          if (r.ok) { const j = await r.json().catch(() => ({})); delivered = !!j.delivered; }
-        } catch (err) {}
-        const label = mode === 'wallet' ? (to.slice(0, 6) + '…' + to.slice(-4)) : to;
-        if (sentH) sentH.textContent = 'On its way to ' + label;
-        if (sentSub) sentSub.textContent = mode === 'wallet'
-          ? 'We sent the gift to their wallet. Share this link so they can open it.'
-          : delivered
-            ? 'We created their GIIIFT wallet and ' + (mode === 'phone' ? 'texted' : 'emailed') + ' a link to open it. No app, no seed phrase.'
-            : 'We created their GIIIFT wallet. Share this link so they can open it.';
-        if (sendStage) sendStage.hidden = true;
-        if (sentStage) sentStage.hidden = false;
+        sendValueGift(mode, to, form.querySelector('.fp-send'));
       });
 
       const cf = document.getElementById('fp-copy-fallback');
@@ -3944,5 +4175,10 @@
 
     window.GIIIFTWormhole = { play };
   </script>
+  <!-- Send transitions: ONLY the van (iris) + borealis wormhole are live-approved (owner, 2026-06-14).
+       Hyperspace warp is BUILT but PARKED — to re-promote it as a third animation, load its module:
+       <script type="module" src="/fx/hyperspace-reveal.js"></script>
+       The experimental GLSL shader reveals stay in /fx-lab ONLY (do NOT re-add shader-reveals.js to Send). -->
+
 </body>
 </html>

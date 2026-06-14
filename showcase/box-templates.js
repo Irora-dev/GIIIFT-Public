@@ -32,6 +32,27 @@
 
   var TEMPLATES = [
     {
+      id: "sugar-panic", name: "Sugar Panic", desc: "Kawaii bakery birthday",
+      palette: { c1: "#8BC3F0", c2: "#67AEE6", accent: "#F28C9F", angle: 135, finish: "gradient" },
+      faces: {
+        front:  { panel: "sugar-cake" },
+        back:   { panel: "sugar-slice" },
+        left:   { panel: "sugar-cupcake" },
+        right:  { panel: "sugar-msg" },
+        top:    { panel: "sugar-dots" },
+        bottom: { panel: "sugar-stripes" },
+      },
+      label: null, // sugar-msg (the order ticket) carries to/message/from itself
+      personalize: function (x, p) {
+        x.right.panelText = {
+          to: up(p.to || "SWEET FRIEND", 16),
+          message: up(p.note || "HAPPY BIRTHDAY", 15),
+          from: up(p.from || "YOUR BAKER", 16),
+        };
+        if (p.title) x.front.panelText = { title: up(p.title, 13) }; // sender's own front hero
+      },
+    },
+    {
       id: "expedition", name: "Expedition", desc: "Vintage expedition crate",
       palette: { c1: "#a0793f", c2: "#5d4426", accent: "#e9d9ae", angle: 135, finish: "gradient" },
       faces: {
