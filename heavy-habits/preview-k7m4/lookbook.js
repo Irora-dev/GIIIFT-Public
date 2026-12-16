@@ -38,7 +38,10 @@ function hydrate(){
 }
 hydrate();
 const inkOf=i=>single(i)?gold:inks[choices[i]];
-const url=(i,s=side)=>'gallery/'+designs[i][0]+'-'+inkOf(i)[0]+'-'+mode+'-'+s+'.webp';
+const url=(i,s=side)=>{
+ const key=designs[i][0];
+ return 'gallery/'+key+'-'+inkOf(i)[0]+'-'+mode+'-'+s+'.webp'+(key==='lightwork'?'?v=11':'');
+};
 const describe=(i,s=side)=>nameOf(i)+', '+inkOf(i)[1]+', '+(s==='back'?'back print':'left chest')+(mode==='tee'?' on a faded black tee':'');
 const swatches=(index=-1,labels=false)=>single(index)?
  '<span class="only"><i class="spot" style="--tone:'+gold[2]+'"></i>'+gold[1]+' only</span>':
