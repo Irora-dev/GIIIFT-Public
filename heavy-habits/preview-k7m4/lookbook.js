@@ -17,10 +17,10 @@ designs.push(['leopard','Golden Hour','goldenhour','Leopard'],['ox','Iron Ox','i
 const gold=['gold','Original gold','#e2a024'];
 const single=i=>i>=colourCount;
 const nameOf=i=>designs[i][1]+(designs[i][3]?' · '+designs[i][3]:'');
-const markImage=i=>{
+const markImage=(i,priority='auto')=>{
  const [key,name,asset]=designs[i];
  const label=key==='catclassic'?'<span class="classic">Classic</span>':'';
- return '<span class="lettering" data-logo="'+asset+'"><img class="script" src="titles/'+asset+'.webp" width="960" height="320" alt="'+(label?'Mirror Set':name)+'" draggable="false">'+label+'</span>';
+ return '<span class="lettering" data-logo="'+asset+'"><img class="script" fetchpriority="'+priority+'" srcset="titles/v1/'+asset+'-720.webp 2x" src="titles/v1/'+asset+'-360.webp" width="360" height="120" alt="'+(label?'Mirror Set':name)+'" draggable="false">'+label+'</span>';
 };
 const inks=[['red','Brick red','#ca3926'],['teal','Turquoise','#36998d'],['plum','Plum','#a55480'],['moss','Moss','#7d9550'],['denim','Denim','#6489b0']];
 const $=q=>document.querySelector(q),rail=$('#rail'),all=$('#grid'),large=$('#large'),count=designs.length;
@@ -44,7 +44,7 @@ const swatches=(index=-1,labels=false)=>single(index)?
  '<span class="only"><i class="spot" style="--tone:'+gold[2]+'"></i>'+gold[1]+' only</span>':
  inks.map(([id,n,c],i)=>'<button class="swatch" data-ink="'+i+'" data-target="'+index+'" aria-label="'+(index<0?'All multicolour designs':designs[index][1])+', '+n+'" title="'+n+'" style="--tone:'+c+'"><i class="spot"></i>'+(labels?'<span>'+n+'</span>':'')+'</button>').join('');
 $('#master').innerHTML=swatches(-1,true);
-rail.innerHTML=designs.map(([id,name],i)=>'<article class="slide" aria-roledescription="slide" aria-label="'+nameOf(i)+', '+(i+1)+' of '+count+'"><button class="art" data-go="'+i+'"><img draggable="false" alt=""></button><div class="caption"><h2><button class="title" data-go="'+i+'" aria-label="'+nameOf(i)+'">'+markImage(i)+'</button></h2><div class="tiny" role="group" aria-label="Ink for '+name+'">'+swatches(i)+'</div></div></article>').join('');
+rail.innerHTML=designs.map(([id,name],i)=>'<article class="slide" aria-roledescription="slide" aria-label="'+nameOf(i)+', '+(i+1)+' of '+count+'"><button class="art" data-go="'+i+'"><img draggable="false" alt=""></button><div class="caption"><h2><button class="title" data-go="'+i+'" aria-label="'+nameOf(i)+'">'+(i===current?markImage(i,'high'):'')+'</button></h2><div class="tiny" role="group" aria-label="Ink for '+name+'">'+swatches(i)+'</div></div></article>').join('');
 const slides=[...rail.children];
 $('#progress').innerHTML='<span id="number"></span><div class="steps">'+designs.map(([id,name],i)=>'<button data-index="'+i+'" aria-label="'+nameOf(i)+'" title="'+nameOf(i)+'"></button>').join('')+'</div><span>'+num(count)+'</span>';
 function position(offset=0){
@@ -58,9 +58,13 @@ function position(offset=0){
  s.style.zIndex=String(4-Math.round(x));
  s.style.transform='translate3d(calc(-50% + '+(dist*w*step)+'px),0,0) scale('+(1-(small?.14:mid?.19:.16)*a)+')';
  s.style.opacity=paint?(1-(small?.63:mid?.42:.22)*a)*Math.min(1,(1.8-x)/.8):0;
+ if(Math.abs(k)<=1){
+ const title=s.querySelector('.title');
+ if(!title.firstElementChild)title.innerHTML=markImage(i,active?'high':mid?'low':'auto');
+ }
  if(exists){
  let img=s.querySelector('.art img');let src=url(i);
- if(img.getAttribute('src')!==src){img.alt=describe(i);img.fetchPriority=active?'high':'auto';img.src=src}
+ if(img.getAttribute('src')!==src){img.alt=describe(i);img.fetchPriority=active?'high':mid||Math.abs(k)>1?'low':'auto';img.src=src}
  s.querySelector('.art').setAttribute('aria-label',(active?'Enlarge ':'Show ')+describe(i))
  }
  }

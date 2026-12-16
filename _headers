@@ -5,3 +5,6 @@
 /heavy-habits/preview-k7m4/*
   X-Robots-Tag: noindex, nofollow, noarchive, noimageindex
   Referrer-Policy: no-referrer
+
+/heavy-habits/preview-k7m4/titles/v1/*
+  Cache-Control: public, max-age=31536000, immutable
